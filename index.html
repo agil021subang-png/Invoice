@@ -602,7 +602,7 @@ nav .navplus svg{width:26px;height:26px}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VER='5.4 (tombol + di tengah, lonceng aktivitas, arus kas, invoice baru)';
+const APP_VER='5.5 (tagihan dari WhatsApp)';
 /* ===== Storage ===== */
 const KEY='abw_tagihan_v1';
 const DEF={items:[],drafts:[],seq:{},dismiss:{},cfg:{nama:'Albarokah Wangi',alamat:'',wa:'',bayar:'',hari:3,jtDef:'1m',logo:'',ttd:'',syarat:''}};
@@ -1772,6 +1772,28 @@ $('#abSave').onclick=()=>{const url=$('#abUrl').value.trim().replace(/\/+$/,''),
 $('#abOff').onclick=()=>{AB={};abSave_();$('#abTok').value='';abStat();toast('Sambungan ke KO AI diputus')};
 window.addEventListener('online',()=>abSend(false));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)abSend(false)});
+// 📥 Tagihan dari WhatsApp: foto nota dikirim ke WA KO AI → Agil centang "Belum lunas" di KO AI → ditarik ke sini.
+// id tetap ("wa-…") jadi nggak bakal dobel walau ditarik dari 2 HP; yang udah dihapus di sini nggak dimunculin lagi.
+let abTarikBusy=false;
+async function abTarik(){
+  if(!AB.url||!AB.tok||abTarikBusy||!navigator.onLine)return;
+  if(typeof SY!=='undefined'&&SY.refresh&&!abSyncDone)return;
+  abTarikBusy=true;
+  try{
+    const h={authorization:'Bearer '+AB.tok,'content-type':'application/json'};
+    const r=await fetch(AB.url+'/api/tagihan/masuk',{method:'POST',headers:h,body:'{}'});if(!r.ok)return;
+    const j=await r.json(),list=Array.isArray(j.items)?j.items:[];if(!list.length)return;
+    let n=0;const ids=[];
+    list.forEach((x,k)=>{ids.push(x.id);if(S.items.some(i=>i.id===x.id)||(S.tomb&&S.tomb[x.id]))return;
+      const tgl=/^\d{4}-\d{2}-\d{2}$/.test(x.tanggal)?x.tanggal:today(),tipe=x.jenis==='piutang'?'piutang':'hutang';
+      S.items.push(normItem({id:x.id,dibuat:Date.now()+k,tipe,kat:'bisnis',pihak:canonName(x.pihak||'?'),wa:'',tgl,jt:/^\d{4}-\d{2}-\d{2}$/.test(x.jatuh_tempo)?x.jatuh_tempo:defJt(tgl),
+        mode:'nominal',baris:[{nama:'',qty:1,harga:0}],nominal:r2(Number(x.jumlah)||0),noInv:x.no_nota||(tipe==='piutang'?nextInv():''),catatan:(x.keterangan||'')+' (dari WhatsApp)',kategori:'',rincianTxt:'',bayar:[]}));n++});
+    if(n){save();render();toast('📥 '+n+' tagihan baru dari WhatsApp')}
+    await fetch(AB.url+'/api/tagihan/masuk/terima',{method:'POST',headers:h,body:JSON.stringify({ids})});
+  }catch(e){}finally{abTarikBusy=false}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(abTarik,2500)});
+setTimeout(abTarik,5000);setInterval(()=>{if(!document.hidden)abTarik()},120000);
 setTimeout(()=>abSend(false),3000);
 
 document.addEventListener('gesturestart',e=>e.preventDefault());
