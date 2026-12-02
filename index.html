@@ -527,7 +527,7 @@ nav .navplus svg{width:26px;height:26px}
 <div class="ov" id="ovScan"><div class="sheet">
   <h2>📷 Impor nota / invoice<button class="x" data-close>×</button></h2>
   <div id="scanPick">
-    <div class="tip" style="margin-top:0">Bisa <b>foto, screenshot, PDF, Excel, atau CSV</b> berisi tanggal · no invoice · nominal. Pilih banyak file sekaligus — tiap baris jadi 1 catatan terpisah. Lo bakal ngecek dulu sebelum disimpan.<br><br>Paling akurat: PDF dari sistem & file Excel (dibaca langsung, tanpa tebak). Foto: lurus, terang, nggak blur.</div>
+    <div class="tip" style="margin-top:0">Bisa <b>foto, screenshot, PDF, Excel, atau CSV</b> berisi tanggal · no invoice · nominal. <b>1 foto = 1 nota</b> (nggak dipecah). Excel/CSV rekap: tiap baris jadi 1 catatan. Lo bakal ngecek dulu sebelum disimpan.<br><br>Paling akurat: PDF dari sistem & file Excel (dibaca langsung, tanpa tebak). Foto: lurus, terang, nggak blur.</div>
     <button class="btn" id="scanChoose">Pilih file (foto / PDF / Excel)</button>
     <input type="file" id="scanFile" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple hidden>
     <button class="btn o" id="scanAI" style="margin-top:8px">🤖 Foto nota, baca pakai AI</button>
@@ -605,7 +605,7 @@ nav .navplus svg{width:26px;height:26px}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VER='5.7 (lunas dari scan wajib dicentang + alat perbaikan)';
+const APP_VER='5.8 (1 foto = 1 nota)';
 /* ===== Storage ===== */
 const KEY='abw_tagihan_v1';
 const DEF={items:[],drafts:[],seq:{},dismiss:{},cfg:{nama:'Albarokah Wangi',alamat:'',wa:'',bayar:'',hari:3,jtDef:'1m',logo:'',ttd:'',syarat:''}};
@@ -1497,6 +1497,8 @@ let scanCur={i:0,n:1};
 $('#scanFile').onchange=async e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
   AIS.file=files.length===1&&fileKind(files[0])==='img'?files[0]:null;AIS.rot=0;
+  // 1 foto + KO AI nyambung → langsung AI (lebih akurat, selalu 1 nota per foto).
+  if(AIS.file&&abReady()&&navigator.onLine)return aiScan();
   $('#scanPick').hidden=true;$('#scanBusy').hidden=false;$('#scanRes').hidden=true;
   const bar=$('#scanBar'),msg=$('#scanMsg'),N=files.length;scanCur.n=N;bar.style.width='3%';
   const all={rows:[],totals:[],judul:'',gagal:[]};let netErr=false;
@@ -1508,7 +1510,9 @@ $('#scanFile').onchange=async e=>{
     try{
       const text=kind==='pdf'?await textFromPdf(f):kind==='sheet'?await textFromSheet(f):await textFromImage(f);
       window._lastOCR=text;const r=parseOCR(text),good=r.rows.filter(x=>x.nominal>0);
-      if(good.length>=2||(good.length===1&&r.total)){
+      // FOTO = 1 NOTA, selalu (Agil, 2 Des 2026): baris barang di faktur JANGAN dipecah jadi nota sendiri-sendiri.
+      // Cuma Excel/CSV/PDF rekap yang boleh jadi banyak baris.
+      if(kind!=='img'&&(good.length>=2||(good.length===1&&r.total))){
         good.forEach(x=>{x.foto=k+1;if(r.pihak&&!x.pihak)x.pihak=r.pihak;all.rows.push(x)});
         all.totals.push({foto:k+1,nama:f.name,total:r.total});
         if(!all.judul&&r.judul)all.judul=r.judul;
@@ -1521,7 +1525,8 @@ $('#scanFile').onchange=async e=>{
           all.totals.push({foto:k+1,nama:f.name+' #'+(gi+1),total:g.total,single:true,check:g.check,no:g.no,grp:gi})});
           if(!any){all.gagal.push(k+1);all.totals.push({foto:k+1,nama:f.name,total:0})}
           bar.style.width=(5+(k+1)/N*95)+'%';continue}
-        const sg=parseSingle(text);
+        let sg=parseSingle(text);
+        if(!sg&&kind==='img'&&r.total)sg={tgl:'',no:'',total:r.total,jt:'',paid:0,pihak:r.pihak||'',items:[],check:{ok:false,msg:'Cek total sama nota'}};
         if(sg&&kind==='img'&&(!sg.no||!sg.tgl)){try{const hd=parseSingle(await ocrHeader(),{head:true});if(hd){sg.no=sg.no||hd.no;sg.tgl=sg.tgl||hd.tgl;sg.jt=sg.jt||hd.jt;sg.pihak=sg.pihak||hd.pihak}}catch(e){}}
         if(!sg){all.gagal.push(k+1);all.totals.push({foto:k+1,nama:f.name,total:0});}
         else{all.rows.push({tgl:sg.tgl||today(),no:sg.no,nominal:sg.total,ket:'',on:true,foto:k+1,single:true,jt:sg.jt,paid:sg.paid,pihak:sg.pihak,rincian:sg.items.map(i=>i.nama).join(', ')});
