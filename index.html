@@ -412,7 +412,8 @@ nav .navplus svg{width:26px;height:26px}
     </div>
     <div class="sec">Cek lunas dari scan</div>
     <div class="dcard"><div class="tip" style="margin-top:0">Nota yang jadi <b>Lunas</b> karena hasil scan nempelin pembayaran <i>"terbayar di nota"</i> (bukan lo yang bayar). Pilih yang mau dibatalin pembayarannya.</div>
-      <button class="btn o" id="tdnCek">🔎 Cari nota "terbayar di nota"</button><div id="tdnList"></div></div>
+      <button class="btn o" id="tdnCek">🔎 Cari nota "terbayar di nota"</button><div id="tdnList"></div>
+      <button class="btn o" id="tdnPulih" style="margin-top:8px">↩︎ Balikin yang tadi dibatalin (jadi lunas lagi)</button><div id="tdnPulihList"></div></div>
     <div class="sec">Mode offline</div>
     <div class="dcard"><div class="ofl" id="oflTxt" style="margin-top:0"></div><button class="btn o" id="oflBtn" style="margin-top:10px">⬇ Siapkan fitur scan & PDF buat offline</button></div>
     <div class="sec">Versi apk</div>
@@ -605,7 +606,7 @@ nav .navplus svg{width:26px;height:26px}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VER='5.8 (1 foto = 1 nota)';
+const APP_VER='5.9 (balikin lunas yang dibatalin)';
 /* ===== Storage ===== */
 const KEY='abw_tagihan_v1';
 const DEF={items:[],drafts:[],seq:{},dismiss:{},cfg:{nama:'Albarokah Wangi',alamat:'',wa:'',bayar:'',hari:3,jtDef:'1m',logo:'',ttd:'',syarat:''}};
@@ -1618,6 +1619,21 @@ $('#tdnCek').onclick=()=>{
   $('#tdnGas').onclick=()=>{const pilih=L.filter((e,k)=>$(`[data-tdn="${k}"]`).checked);if(!pilih.length)return toast('Belum ada yang dicentang');
     if(!confirm(`Batalkan ${pilih.length} pembayaran "terbayar di nota"? Notanya balik jadi belum lunas. (Tercatat di Aktivitas.)`))return;
     pilih.sort((a,b)=>b.x-a.x).forEach(e=>e.i.bayar.splice(e.x,1));save();render();toast(pilih.length+' pembayaran otomatis dibatalin ✓');$('#tdnCek').onclick()};
+};
+// ↩︎ Balikin pembayaran yang dibatalin (dari log Aktivitas "Batal", 7 hari terakhir): nota dibikin lunas lagi,
+// pembayaran = sisa nota, tanggal = tanggal nota, ket "terbayar di nota" (sama kayak sebelum dibatalin).
+$('#tdnPulih').onclick=()=>{
+  const batas=Date.now()-7*86400e3,ids=new Set();(S.log||[]).forEach(l=>{if(l.a==='batal'&&l.t>=batas)(l.ids||[]).forEach(id=>ids.add(id))});
+  const L=S.items.filter(i=>ids.has(i.id)&&sisa(i)>0);
+  if(!L.length){$('#tdnPulihList').innerHTML='<div class="tip">Nggak ada nota yang dibatalin pembayarannya 7 hari terakhir (atau semuanya udah lunas lagi).</div>';return}
+  $('#tdnPulihList').innerHTML=`<div class="tip">${L.length} nota pembayarannya dibatalin 7 hari terakhir. Yang dicentang bakal jadi <b>LUNAS lagi</b>.</div>`
+    +L.map((i,k)=>`<label class="pay" style="gap:8px;align-items:center"><input type="checkbox" data-pulih="${k}" checked style="width:20px;height:20px;flex:none"><span style="flex:1">${esc(i.pihak)}${i.noInv?' · '+esc(i.noInv):''}<br><small style="color:var(--mute)">${tglId(i.tgl)}</small></span><b>${rp(sisa(i))}</b></label>`).join('')
+    +`<button class="btn g" id="tdnPulihGas" style="margin-top:10px">Balikin jadi lunas (${rp(L.reduce((a,i)=>a+sisa(i),0))})</button>`;
+  const hitung=()=>{const p=L.filter((i,k)=>$(`[data-pulih="${k}"]`).checked);$('#tdnPulihGas').textContent=`Balikin jadi lunas (${rp(p.reduce((a,i)=>a+sisa(i),0))})`;return p};
+  $('#tdnPulihList').onchange=hitung;
+  $('#tdnPulihGas').onclick=()=>{const p=hitung();if(!p.length)return toast('Belum ada yang dicentang');
+    if(!confirm(`Balikin ${p.length} nota jadi LUNAS lagi (${rp(p.reduce((a,i)=>a+sisa(i),0))})?`))return;
+    p.forEach(i=>i.bayar.push({tgl:i.tgl||today(),jumlah:sisa(i),ket:'terbayar di nota'}));save();render();toast(p.length+' nota lunas lagi ✓');$('#tdnPulihList').innerHTML=''};
 };
 $('#oflBtn').onclick=async()=>{if(!navigator.onLine)return toast('Sambungin internet dulu');const b=$('#oflBtn');b.disabled=true;
   try{b.textContent='Mengunduh pembuat PDF…';await loadJsPdf();b.textContent='Mengunduh pembaca PDF & Excel…';await loadPdf();await loadXlsx();
