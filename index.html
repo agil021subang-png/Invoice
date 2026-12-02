@@ -602,7 +602,7 @@ nav .navplus svg{width:26px;height:26px}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VER='5.5 (tagihan dari WhatsApp)';
+const APP_VER='5.6 (scan faktur dolar × kurs)';
 /* ===== Storage ===== */
 const KEY='abw_tagihan_v1';
 const DEF={items:[],drafts:[],seq:{},dismiss:{},cfg:{nama:'Albarokah Wangi',alamat:'',wa:'',bayar:'',hari:3,jtDef:'1m',logo:'',ttd:'',syarat:''}};
@@ -1682,7 +1682,7 @@ setInterval(()=>{if(!document.hidden)syncNow()},30000);
 const AIS={file:null,rot:0};
 const abReady=()=>!!(typeof AB!=='undefined'&&AB.url&&AB.tok);
 function aiImage(file,rot){return new Promise((ok,no)=>{const url=URL.createObjectURL(file),i=new Image();
-  i.onload=()=>{let w=i.naturalWidth,h=i.naturalHeight;const sc=Math.min(1,1600/Math.max(w,h));w=Math.round(w*sc);h=Math.round(h*sc);
+  i.onload=()=>{let w=i.naturalWidth,h=i.naturalHeight;const sc=Math.min(1,2000/Math.max(w,h)); /* 2000px: angka kecil di faktur A4 tetap kebaca AI */w=Math.round(w*sc);h=Math.round(h*sc);
     const c=document.createElement('canvas'),q=rot%180!==0;c.width=q?h:w;c.height=q?w:h;const x=c.getContext('2d');
     x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.translate(c.width/2,c.height/2);x.rotate(rot*Math.PI/180);x.drawImage(i,-w/2,-h/2,w,h);
     URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',0.85))};
@@ -1717,11 +1717,12 @@ async function aiScan(auto=true){
     const rinc=(j.baris||[]).map(b=>`${b.nama}${b.qty!=null?` ${fmt(b.qty)}${b.satuan?' '+b.satuan:''}`:''}${b.subtotal!=null?' = '+fmt(b.subtotal):''}`).join(', ');
     const kecil=(j.cek_rincian||[]).length?` · ℹ️ ${(j.cek_rincian||[]).length} baris rincian barang mungkin salah baca jumlahnya (total aman)`:'';
     const sup=j.supplier_kosong?' · Nama supplier nggak tertulis di nota, isi sendiri':'';
+    const kurs=j.kurs?` · 💱 Faktur dolar × kurs ${fmt(j.kurs)}`:'';
     // Koreksi otomatis dari server (angka 1 digit salah baca, nama supplier disamakan) — DITUNJUKKAN, bukan diam-diam.
     const kor=(j.koreksi||[]).length?' · 🔧 Dibetulkan otomatis: '+(j.koreksi||[]).map(esc).join(' · '):'';
     // JUJUR: "cocok" cuma artinya 2 AI sepakat & hitungannya nyambung — AI tetap bisa salah baca. Agil wajib lihat total di nota.
-    const msgChk=j.cocok?`🤖 2 AI sepakat total ${rp(j.total)} (${(j.baris||[]).length} barang). AI tetap bisa salah — samain dulu sama angka TOTAL di nota${kor}${kecil}${sup}`
-      :'🤖 ⚠️ HASIL AI BELUM BISA DIPERCAYA — cek SEMUA isian (no. nota, tanggal, jatuh tempo, total) sama nota aslinya: '+(j.peringatan||[]).slice(0,4).join(' · ')+kor+sup;
+    const msgChk=j.cocok?`🤖 2 AI sepakat total ${rp(j.total)} (${(j.baris||[]).length} barang)${kurs}. AI tetap bisa salah — samain dulu sama angka TOTAL di nota${kor}${kecil}${sup}`
+      :'🤖 ⚠️ HASIL AI BELUM BISA DIPERCAYA — cek SEMUA isian (no. nota, tanggal, jatuh tempo, total) sama nota aslinya: '+(j.peringatan||[]).slice(0,4).join(' · ')+kurs+kor+sup;
     showScanRes({rows:[{tgl:j.tanggal||today(),no:j.no_nota||'',nominal:j.total,ket:'',on:true,foto:1,single:true,jt:j.jatuh_tempo||'',paid:j.sudah_dibayar||0,pihak:j.supplier||'',rincian:rinc}],
       totals:[{foto:1,nama:AIS.file.name,total:j.total,single:true,ai:true,no:j.no_nota||'',check:{ok:!!j.cocok,msg:msgChk+(j.catatan?' · Catatan AI: '+esc(j.catatan):'')}}],judul:'',gagal:[]});
     if(!j.supplier)$('#sPihak').value='';
