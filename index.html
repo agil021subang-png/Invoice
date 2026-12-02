@@ -410,6 +410,9 @@ nav .navplus svg{width:26px;height:26px}
       <button class="add" id="rsUndo" style="margin-top:6px">↩︎ Batalkan restore terakhir</button>
       <div class="tip">Data disimpan di HP ini aja. Ekspor backup rutin (misal tiap minggu) dan simpan di Drive/WA biar nggak hilang kalau cache browser kehapus atau ganti HP.</div>
     </div>
+    <div class="sec">Cek lunas dari scan</div>
+    <div class="dcard"><div class="tip" style="margin-top:0">Nota yang jadi <b>Lunas</b> karena hasil scan nempelin pembayaran <i>"terbayar di nota"</i> (bukan lo yang bayar). Pilih yang mau dibatalin pembayarannya.</div>
+      <button class="btn o" id="tdnCek">🔎 Cari nota "terbayar di nota"</button><div id="tdnList"></div></div>
     <div class="sec">Mode offline</div>
     <div class="dcard"><div class="ofl" id="oflTxt" style="margin-top:0"></div><button class="btn o" id="oflBtn" style="margin-top:10px">⬇ Siapkan fitur scan & PDF buat offline</button></div>
     <div class="sec">Versi apk</div>
@@ -602,7 +605,7 @@ nav .navplus svg{width:26px;height:26px}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VER='5.6 (scan faktur dolar × kurs)';
+const APP_VER='5.7 (lunas dari scan wajib dicentang + alat perbaikan)';
 /* ===== Storage ===== */
 const KEY='abw_tagihan_v1';
 const DEF={items:[],drafts:[],seq:{},dismiss:{},cfg:{nama:'Albarokah Wangi',alamat:'',wa:'',bayar:'',hari:3,jtDef:'1m',logo:'',ttd:'',syarat:''}};
@@ -1559,7 +1562,7 @@ function drawRows(){
   <div class="g"><input class="f" type="date" data-i="${i}" data-k="tgl" value="${x.tgl}"><input class="f" data-i="${i}" data-k="no" value="${esc(x.no)}" placeholder="No invoice">
   <input class="f" data-i="${i}" data-k="nominal" inputmode="decimal" value="${x.nominal?fmt(x.nominal):''}" placeholder="Nominal"><input class="f" data-i="${i}" data-k="ket" value="${esc(x.ket)}" placeholder="Kategori (Parfum/Botol)"></div>
   ${(x.single||x.jt||x.paid||x.pihak)?`<div class="g" style="margin-top:6px"><input class="f" data-i="${i}" data-k="pihak" value="${esc(x.pihak||'')}" placeholder="Supplier (pakai yg di atas)"><div><input class="f" type="date" data-i="${i}" data-k="jt" value="${x.jt||''}" title="Jatuh tempo"><div style="font-size:10px;color:var(--mute);margin-top:2px">Jatuh tempo${x.docJt&&x.docJt!==x.jt?' · di nota: '+tglId(x.docJt):''}</div></div></div>
-  ${x.paid?`<div class="warn" style="margin-top:6px">Sudah terbayar di nota: ${rp(x.paid)}</div>`:''}
+  ${x.paid?`<label class="warn" style="margin-top:6px;display:flex;gap:8px;align-items:center"><input type="checkbox" data-i="${i}" data-k="paidOn" ${x.paidOn?'checked':''} style="width:20px;height:20px"> Nota ini kebaca udah dibayar ${rp(x.paid)}. Centang HANYA kalau bener udah lo bayar.</label>`:''}
   ${x.rincian?`<div style="font-size:12px;color:var(--mute);margin-top:6px;line-height:1.4">📦 ${esc(x.rincian.length>160?x.rincian.slice(0,160)+'…':x.rincian)}</div>`:''}`:''}</div>`).join('');
   updScanSum();
 }
@@ -1580,6 +1583,7 @@ function updScanSum(){
   $('#sSave').textContent=`Simpan ${on.length} catatan (${rp(sum)})`;
 }
 $('#sRows').addEventListener('input',e=>{const t=e.target,i=+t.dataset.i,k=t.dataset.k;if(k===undefined)return;const x=SC.rows[i];
+  if(k==='paidOn'){x.paidOn=t.checked;return}
   if(k==='on'){x.on=t.checked;t.closest('.srow').classList.toggle('off',!x.on)}else if(k==='jt'){x.jt=t.value;x.jtEdit=true}else if(k==='nominal'){liveMoney(t);x.nominal=r2(parseAmt(t.value));SC.konf=false}else x[k]=t.value;updScanSum()});
 $('#sRows').addEventListener('focusout',e=>{const t=e.target;if(t.dataset.k==='nominal'){const x=SC.rows[+t.dataset.i];t.value=x.nominal?fmt(x.nominal):''}});
 $('#sRows').addEventListener('click',e=>{const r=e.target.dataset.rm;if(r!==undefined){SC.rows.splice(+r,1);drawRows()}});
@@ -1591,7 +1595,7 @@ $('#sSave').onclick=()=>{
   if(on.some(x=>!x.nominal||!x.tgl))return toast('Ada baris yang nominal/tanggalnya kosong');
   if(SC.totals.some(t=>t.ai)&&!SC.konf){toast('Centang dulu: total udah disamain sama nota');$('#sKonf')?.scrollIntoView({block:'center'});return}
   let n=0;
-  on.forEach(x=>{const ph=canonName((x.pihak||'').trim()||pihak);S.items.push({id:uid(),dibuat:Date.now()+n++,tipe:SC.tipe,kat:SC.kat,pihak:ph,wa:'',tgl:x.tgl,jt:x.jt||defJt(today()),mode:'nominal',baris:[{nama:'',qty:1,harga:0}],nominal:r2(x.nominal),noInv:x.no||(SC.tipe==='piutang'?nextInv():''),catatan:'',kategori:(x.ket||'').trim().toUpperCase(),rincianTxt:x.rincian||'',bayar:x.paid>0?[{tgl:x.tgl,jumlah:Math.min(r2(x.paid),r2(x.nominal)),ket:'terbayar di nota'}]:[]})});
+  on.forEach(x=>{const ph=canonName((x.pihak||'').trim()||pihak);S.items.push({id:uid(),dibuat:Date.now()+n++,tipe:SC.tipe,kat:SC.kat,pihak:ph,wa:'',tgl:x.tgl,jt:x.jt||defJt(today()),mode:'nominal',baris:[{nama:'',qty:1,harga:0}],nominal:r2(x.nominal),noInv:x.no||(SC.tipe==='piutang'?nextInv():''),catatan:'',kategori:(x.ket||'').trim().toUpperCase(),rincianTxt:x.rincian||'',bayar:x.paid>0&&x.paidOn?[{tgl:x.tgl,jumlah:Math.min(r2(x.paid),r2(x.nominal)),ket:'terbayar di nota'}]:[]})});
   const cp=canonName(pihak),ex=S.items.find(i=>i.pihak===cp&&i.wa);if(ex)S.items.forEach(i=>{if(i.pihak===cp&&!i.wa)i.wa=ex.wa});
   askPersist();save();render();$('#ovScan').classList.remove('on');toast(n+' catatan tersimpan ✓');
   const tab=SC.tipe==='hutang'?'hut':'piu';$(`nav button[data-t=${tab}]`).click();
@@ -1599,6 +1603,17 @@ $('#sSave').onclick=()=>{
 
 /* ===== Offline ===== */
 function oflStatus(){const on=navigator.onLine,ready=!!S.offlineReady;$('#oflTxt').innerHTML=`Status: <b>${on?'🟢 Online':'🔴 Offline'}</b><br>Catat, bayar, cari, laporan, backup: <b>selalu bisa offline</b><br>Scan nota & bikin PDF: ${ready?'<b>✅ sudah disiapkan ('+tglId(S.offlineReady)+')</b>':'<b>⚠️ butuh internet sekali dulu</b> — tekan tombol di bawah pas ada sinyal'}`}
+// 🔎 Perbaikan: pembayaran otomatis "terbayar di nota" dari hasil scan (v5.6 ke bawah nempel sendiri tanpa ditanya).
+$('#tdnCek').onclick=()=>{
+  const L=[];S.items.forEach(i=>i.bayar.forEach((b,x)=>{if(b.ket==='terbayar di nota')L.push({i,x,b})}));
+  if(!L.length){$('#tdnList').innerHTML='<div class="tip">Nggak ada nota yang lunas gara-gara scan 👍</div>';return}
+  $('#tdnList').innerHTML=`<div class="tip">${L.length} pembayaran otomatis ketemu. Yang dicentang bakal DIBATALIN (notanya balik jadi belum lunas).</div>`
+    +L.map((e,k)=>`<label class="pay" style="gap:8px;align-items:center"><input type="checkbox" data-tdn="${k}" checked style="width:20px;height:20px;flex:none"><span style="flex:1">${esc(e.i.pihak)}${e.i.noInv?' · '+esc(e.i.noInv):''}<br><small style="color:var(--mute)">${tglId(e.b.tgl)} · total nota ${rp(total(e.i))}</small></span><b>${rp(e.b.jumlah)}</b></label>`).join('')
+    +'<button class="btn" id="tdnGas" style="margin-top:10px">Batalkan pembayaran yang dicentang</button>';
+  $('#tdnGas').onclick=()=>{const pilih=L.filter((e,k)=>$(`[data-tdn="${k}"]`).checked);if(!pilih.length)return toast('Belum ada yang dicentang');
+    if(!confirm(`Batalkan ${pilih.length} pembayaran "terbayar di nota"? Notanya balik jadi belum lunas. (Tercatat di Aktivitas.)`))return;
+    pilih.sort((a,b)=>b.x-a.x).forEach(e=>e.i.bayar.splice(e.x,1));save();render();toast(pilih.length+' pembayaran otomatis dibatalin ✓');$('#tdnCek').onclick()};
+};
 $('#oflBtn').onclick=async()=>{if(!navigator.onLine)return toast('Sambungin internet dulu');const b=$('#oflBtn');b.disabled=true;
   try{b.textContent='Mengunduh pembuat PDF…';await loadJsPdf();b.textContent='Mengunduh pembaca PDF & Excel…';await loadPdf();await loadXlsx();
     try{await fetch(PDFJS+'pdf.worker.min.js',{mode:'no-cors'})}catch(e){}
