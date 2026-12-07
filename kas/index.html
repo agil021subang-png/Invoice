@@ -43,6 +43,13 @@ nav button.on{color:var(--pri)}
 .dlab input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
 .pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px}
 .p-buka{background:var(--ambbg);color:var(--amb)}.p-tutup{background:var(--grnbg);color:var(--grn)}.p-kosong{background:#EEF2F2;color:var(--mute)}
+.p-libur{background:#E4E9EC;color:#4A5A66}.p-kurang{background:#F8E3CF;color:#9A4B12}
+.banner.kurang{background:#F8E3CF;color:#9A4B12}.banner.abu{background:#E4E9EC;color:#4A5A66}
+.opsi{display:flex;flex-direction:column;gap:8px}
+.op{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left}
+.op b{display:block;color:var(--pri)}.op span{font-size:13px;color:var(--mute)}
+.op.on{border-color:var(--pri);background:#EEF4F3}
+.op:disabled{opacity:.45}
 .banner{display:flex;gap:10px;align-items:center;background:var(--ambbg);color:var(--amb);border-radius:12px;padding:11px 12px;margin-bottom:10px;font-size:13px;font-weight:600}
 .banner.red{background:var(--redbg);color:var(--red)}
 .banner button{margin-left:auto;background:var(--amb);color:#fff;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:700;white-space:nowrap}
@@ -92,6 +99,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:1
 .tbl td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
 .tbl td.n{text-align:right;white-space:nowrap;font-weight:700}
 .tbl tr.tot td{font-weight:800;border-bottom:0}
+.panduan summary{cursor:pointer;padding:2px 0}.panduan ol{margin:10px 0 0;padding-left:20px;font-size:14px;line-height:1.5}.panduan li{margin-bottom:8px}
 .ok{color:var(--grn)}.bad{color:var(--red)}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:11px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:90;max-width:92vw;text-align:center}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -126,6 +134,18 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:1
     <div id="bonIsi"></div>
   </section>
 
+  <!-- ───── Rekap bulanan ───── -->
+  <section class="tab" id="t-rekap">
+    <div class="dbar">
+      <button id="rkPrev" aria-label="Bulan sebelumnya">‹</button>
+      <div class="dlab"><b id="rkBln"></b><span class="hint" style="margin:0">rekap bulan Masehi</span></div>
+      <button id="rkNext" aria-label="Bulan berikutnya">›</button>
+    </div>
+    <div id="rkIsi"></div>
+    <div class="grid2" style="margin-top:12px"><button class="btn" id="rkCsvRekap">Unduh rekap (Excel)</button><button class="btn" id="rkCsvBuku">Unduh buku harian (Excel)</button></div>
+    <p class="hint">File .csv bisa langsung dibuka di Excel. Dipakai untuk mencocokkan dengan Excel lama selama masa uji.</p>
+  </section>
+
   <!-- ───── Saldo ───── -->
   <section class="tab" id="t-saldo">
     <div id="saldoIsi"></div>
@@ -149,6 +169,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:1
         <table class="tbl" style="margin-top:8px">
           <tr><td>Tanggal mulai pembukuan</td><td class="n" id="atMulai"></td></tr>
           <tr><td>Selisih hitung uang wajib keterangan mulai</td><td class="n" id="atAmbang"></td></tr>
+          <tr><td>Masa input ulang sampai</td><td class="n" id="atIU"></td></tr>
         </table>
       </div>
       <div class="card" id="awalCard" style="margin-top:10px" hidden>
@@ -156,6 +177,19 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:1
         <p class="hint">Isi dari neraca SHU ke-17 per 19 Oktober 2026 (stok pakai harga beli hasil opname). Hanya sekali.</p>
         <button class="btn pri wide" id="awalBtn">Isi saldo awal</button>
       </div>
+      <details class="card panduan" style="margin-top:10px"><summary><b>Panduan singkat</b></summary>
+        <ol>
+          <li><b>Pagi</b>: catat jualan & uang keluar di sesi Pagi. Boleh tanpa internet — tersimpan di HP, terkirim otomatis saat online.</li>
+          <li><b>Malam</b>: catat sisa transaksi, lalu <b>Hitung uang</b> (kas dalem, brankas, ATM). Selisih ≥ batas wajib diberi keterangan.</li>
+          <li><b>Tutup hari</b>: harus urut, tidak boleh loncat. Pilihan:
+            <br>• <b>Normal</b> — semua uang sudah dihitung.
+            <br>• <b>Libur / opname</b> — toko tutup, tidak ada catatan. Bisa beberapa hari sekaligus.
+            <br>• <b>Data tidak lengkap</b> — khusus admin utama, hanya di masa input ulang. Hari diberi tanda oranye supaya beda dengan hari normal.</li>
+          <li>Hari yang sudah ditutup tidak bisa diubah. Salah catat? Ketuk catatannya → <b>Batalkan catatan ini</b>; koreksi masuk ke tanggal hari ini.</li>
+          <li><b>Rekap</b>: ringkasan per bulan Masehi + unduh ke Excel untuk dicocokkan dengan catatan lama.</li>
+          <li>Ragu atau ada pesan merah? Jangan dipaksa — foto layarnya dan tanya admin.</li>
+        </ol>
+      </details>
       <button class="btn wide" id="muatBtn">Muat ulang data dari server</button>
       <button class="btn wide" id="keluarBtn">Keluar</button>
     </div>
@@ -166,6 +200,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:1
 <nav>
   <button data-t="hari" class="on"><b>📒</b>Hari</button>
   <button data-t="bon"><b>👥</b>Bon</button>
+  <button data-t="rekap"><b>📊</b>Rekap</button>
   <button data-t="saldo"><b>⚖️</b>Saldo</button>
   <button data-t="atur"><b>⚙️</b>Atur</button>
 </nav>
@@ -195,6 +230,22 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:1
   <div id="hgIsi"></div>
   <div class="warn" id="hgErr" hidden></div>
   <button class="btn pri wide" id="hgSave">Simpan hitungan</button>
+</div></div>
+
+<!-- Tutup hari -->
+<div class="ov" id="ovTutup"><div class="sheet">
+  <div class="shd"><h2>Tutup hari</h2><button class="x" data-close>✕</button></div>
+  <div class="hint" id="ttTgl"></div>
+  <div class="card" id="ttCek" style="margin:10px 0"></div>
+  <div class="opsi" id="ttOpsi">
+    <button class="op" data-m="normal"><b>Tutup normal</b><span id="ttNormInfo"></span></button>
+    <button class="op" data-m="libur"><b>Libur / opname</b><span id="ttLibInfo"></span></button>
+    <button class="op" data-m="tidak_lengkap"><b>Data tidak lengkap (input ulang)</b><span id="ttTlInfo"></span></button>
+  </div>
+  <div id="ttLiburSd" hidden><label class="lb" for="ttSampai">Libur sampai tanggal (kosongkan kalau cuma hari ini)</label><input type="date" class="f" id="ttSampai"></div>
+  <div id="ttAlasanW" hidden><label class="lb" for="ttAlasan">Alasan (wajib)</label><input class="f" id="ttAlasan" maxlength="200" autocomplete="off" placeholder="mis. opname, ATM keblokir, belum dicatat"></div>
+  <div class="warn" id="ttErr" hidden></div>
+  <button class="btn pri wide" id="ttBtn" disabled>Pilih cara tutup</button>
 </div></div>
 
 <!-- Detail catatan -->
@@ -228,7 +279,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:1
 
 <script>
 'use strict';
-const APP_VER='kas-1.0';
+const APP_VER='kas-1.1';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -303,10 +354,11 @@ async function muatHari(t){
     get('rekonsiliasi_kas?select=*&tanggal=eq.'+t+'&order=dibuat_pada.asc'),
     rpc('saldo_per',{p_tanggal:t,p_sesi:'pagi'}),
     rpc('saldo_per',{p_tanggal:t,p_sesi:'malam'}),
-    get('hari_buku?select=tanggal&status=eq.terbuka&order=tanggal.asc&limit=1')]);
+    get('hari_buku?select=tanggal&status=eq.ditutup&order=tanggal.desc&limit=1')]);
   const m=a=>Object.fromEntries((a||[]).map(x=>[x.kode,Number(x.saldo)]));
   C().days[t]={hari:hari[0]||null,baris,rekon,saldo:{pagi:m(sp),malam:m(sm)},at:Date.now()};
-  C().terbuka=buka[0]?buka[0].tanggal:null;
+  // Hari ditutup berurutan, jadi hari pertama yang belum ditutup = sehari setelah hari terakhir yang ditutup.
+  const bt=buka[0]?addD(buka[0].tanggal,1):tglMulai();C().belumTutup=bt&&bt<=today()?bt:null;
   const ks=Object.keys(C().days).sort((a,b)=>C().days[b].at-C().days[a].at);ks.slice(14).forEach(k=>delete C().days[k]);
   save()}
 let memuat=null,muatLagi=false;
@@ -338,9 +390,9 @@ function renderNet(){const n=ST.antre.length,e=$('#netTxt');
   e.textContent=(navigator.onLine?(mengirim?'Mengirim…':'Online'):'Offline')+(n?' · '+n+' belum terkirim':'')}
 function renderAll(){renderNet();
   const me=C().me;$('#hdrSub').textContent=me?(me.nama+' · '+me.peran):'AB Wangi';
-  if(TAB==='hari')renderHari();if(TAB==='atur')renderAtur();if(TAB==='bon')renderBon();if(TAB==='saldo')renderSaldo()}
+  if(TAB==='hari')renderHari();if(TAB==='atur')renderAtur();if(TAB==='bon')renderBon();if(TAB==='saldo')renderSaldo();if(TAB==='rekap')renderRekap()}
 function goTab(t){TAB=t;$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));
-  window.scrollTo(0,0);renderAll();if(t==='bon')muatBon();if(t==='saldo')muatSaldo()}
+  window.scrollTo(0,0);renderAll();if(t==='bon')muatBon();if(t==='saldo')muatSaldo();if(t==='rekap')muatRekap()}
 $$('nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.t));
 function openOv(id){$(id).classList.add('on')}
 function closeOv(el){el.closest('.ov').classList.remove('on')}
@@ -364,12 +416,18 @@ function hariDitutup(){const d=hariInfo();return !!(d&&d.hari&&d.hari.status==='
 function renderHari(){
   $('#dTxt').textContent=tglPanjang(TGL);$('#dIn').value=TGL;$('#dNext').disabled=TGL>=today();
   const d=hariInfo(),st=$('#dStat');
-  st.innerHTML=!d?'<span class="pill p-kosong">belum dimuat</span>':!d.hari?'<span class="pill p-kosong">belum ada catatan</span>':d.hari.status==='ditutup'?'<span class="pill p-tutup">Ditutup</span>':'<span class="pill p-buka">Terbuka</span>';
+  const kl=d&&d.hari&&d.hari.status==='ditutup'?(d.hari.kelengkapan||'lengkap'):null;
+  st.innerHTML=!d?'<span class="pill p-kosong">belum dimuat</span>':!d.hari?'<span class="pill p-kosong">belum ada catatan</span>'
+    :kl==='lengkap'?'<span class="pill p-tutup">Ditutup</span>':kl==='libur'?'<span class="pill p-libur">Libur / opname</span>'
+    :kl==='tidak_lengkap'?'<span class="pill p-kurang">Ditutup · data tidak lengkap</span>':'<span class="pill p-buka">Terbuka</span>';
   // banner
   let bn='';
   if(!ST.sy.refresh)bn+='<div class="banner red">Belum masuk ke server<button data-go="atur">Masuk</button></div>';
   else if(C().me===null&&C().akun)bn+='<div class="banner red">Akun ini belum didaftarkan di keuangan.pengguna</div>';
-  const tb=C().terbuka;if(tb&&tb<TGL)bn+=`<div class="banner">${esc(tglPanjang(tb))} belum ditutup<button data-tgl="${tb}">Buka</button></div>`;
+  const tb=C().belumTutup;if(tb&&tb<TGL)bn+=`<div class="banner">${esc(tglPanjang(tb))} belum ditutup<button data-tgl="${tb}">Buka</button></div>`;
+  if(kl==='tidak_lengkap'){const tak=(d.hari.akun_tak_dihitung||[]).map(namaAkun);
+    bn+=`<div class="banner kurang"><div>Data tidak lengkap: ${esc(d.hari.catatan_tutup||'')}${tak.length?'<br>Tidak dihitung: '+esc(tak.join(', ')):''}</div></div>`}
+  if(kl==='libur')bn+=`<div class="banner abu">Libur / opname: ${esc(d.hari.catatan_tutup||'')}</div>`;
   const nErr=ST.antre.filter(x=>x.err).length;if(nErr)bn+=`<div class="banner red">${nErr} catatan ditolak server — lihat tanda merah</div>`;
   if(tglMulai()&&TGL<tglMulai())bn+=`<div class="banner">Sebelum tanggal mulai pembukuan (${esc(tglPanjang(tglMulai()))})</div>`;
   $('#hBanner').innerHTML=bn;
@@ -379,7 +437,9 @@ function renderHari(){
   const kas=(C().akun||[]).filter(a=>a.golongan==='kas'&&a.aktif);
   $('#hKas').innerHTML=kas.map(a=>{const s=d&&d.saldo?d.saldo.malam[a.kode]:null;
     const r=d?(d.rekon||[]).filter(x=>x.akun===a.kode&&x.sesi==='malam').pop():null;
-    const sub=r?(Number(r.selisih)===0?'<div class="s ok">✓ cocok</div>':`<div class="s ${Number(r.selisih)<0?'bad':'ok'}">selisih ${rp(r.selisih)}</div>`):'<div class="s" style="color:var(--mute)">belum dihitung</div>';
+    const tak=kl==='tidak_lengkap'&&(d.hari.akun_tak_dihitung||[]).includes(a.kode);
+    const sub=r?(Number(r.selisih)===0?'<div class="s ok">✓ cocok</div>':`<div class="s ${Number(r.selisih)<0?'bad':'ok'}">selisih ${rp(r.selisih)}</div>`)
+      :tak?'<div class="s" style="color:var(--amb)">tidak dihitung</div>':kl==='libur'?'<div class="s" style="color:var(--mute)">libur</div>':'<div class="s" style="color:var(--mute)">belum dihitung</div>';
     return`<div class="kbox"><div><div class="l">${esc(a.nama)}</div>${sub}</div><div class="v">${s==null?'—':rp(s)}</div></div>`}).join('');
   // daftar
   const grup=kelompokkan(d&&d.baris),wait=antreTgl(TGL);let h='';
@@ -401,7 +461,7 @@ function renderHari(){
   // tombol
   const boleh=bisaCatat()&&!hariDitutup()&&(!tglMulai()||TGL>=tglMulai());
   $('#hActs').hidden=!bisaCatat();
-  $('#bCatat').disabled=!boleh;$('#bHitung').disabled=!boleh;$('#bTutup').disabled=!boleh||!(d&&d.hari);
+  $('#bCatat').disabled=!boleh;$('#bHitung').disabled=!boleh;$('#bTutup').disabled=!boleh||!d;
 }
 function gantiTgl(t){if(!t||t>today())return;TGL=t;renderHari();window.scrollTo(0,0);segarkan()}
 $('#dPrev').onclick=()=>gantiTgl(addD(TGL,-1));
@@ -522,14 +582,52 @@ $('#hgSave').onclick=async()=>{
 // ───── Tutup hari ─────
 $('#bCatat').onclick=()=>bukaCatat();
 $('#bHitung').onclick=()=>bukaHitung();
-$('#bTutup').onclick=async()=>{const b=$('#bTutup');
+$('#bTutup').onclick=()=>bukaTutup();
+const batasIU=()=>{const v=(C().peng||{}).input_ulang_sampai;return typeof v==='string'?v:null};
+let TT={mode:null};
+function bukaTutup(){
   if(!online())return toast('Tutup hari butuh internet');
   if(antreTgl(TGL).length)return toast('Masih ada catatan belum terkirim untuk tanggal ini');
-  if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Yakin tutup?';setTimeout(()=>{b.dataset.arm='';b.textContent='Tutup hari'},3500);return}
-  b.dataset.arm='';b.textContent='Tutup hari';b.disabled=true;
-  try{await rpc('tutup_hari',{p_tanggal:TGL});toast(tglPanjang(TGL)+' ditutup ✓')}
-  catch(e){toast(pesan(e),5000)}
-  await segarkan()};
+  const d=hariInfo();if(!d)return toast('Data tanggal ini belum dimuat');
+  const kas=(C().akun||[]).filter(a=>a.golongan==='kas'&&a.aktif);
+  const sudah=new Set(kas.filter(a=>(d.rekon||[]).some(r=>r.akun===a.kode&&r.sesi==='malam')).map(a=>a.kode));
+  const nCatat=kelompokkan(d.baris).length,batas=batasIU(),bolehTL=peran()==='admin'&&!!batas&&TGL<=batas;
+  $('#ttTgl').textContent=tglPanjang(TGL);
+  $('#ttCek').innerHTML='<b>Hitung uang malam</b>'+kas.map(a=>`<div style="display:flex;justify-content:space-between;margin-top:6px"><span>${esc(a.nama)}</span><span class="${sudah.has(a.kode)?'ok':'bad'}">${sudah.has(a.kode)?'✓ sudah':'belum'}</span></div>`).join('')
+    +`<div class="hint" style="margin-top:8px">${nCatat?nCatat+' catatan di tanggal ini':'Tidak ada catatan di tanggal ini'}</div>`;
+  const en={normal:sudah.size===kas.length,libur:nCatat===0,tidak_lengkap:bolehTL};
+  $$('#ttOpsi .op').forEach(b=>{b.disabled=!en[b.dataset.m];b.classList.remove('on')});
+  $('#ttNormInfo').textContent=en.normal?'Semua uang sudah dihitung malam ini.':'Hitung dulu semua uang (sesi malam).';
+  $('#ttLibInfo').textContent=en.libur?'Toko tutup, tidak ada catatan. Bisa sekaligus beberapa hari.':'Tidak bisa: tanggal ini sudah ada catatan.';
+  $('#ttTlInfo').textContent=bolehTL?'Masa input ulang (sampai '+tglPanjang(batas)+'). Hari diberi tanda "data tidak lengkap".'
+    :!batas?'Masa input ulang belum diatur.':peran()!=='admin'?'Hanya admin utama.':'Di luar masa input ulang (sampai '+tglPanjang(batas)+').';
+  TT={mode:null};$('#ttLiburSd').hidden=true;$('#ttAlasanW').hidden=true;$('#ttErr').hidden=true;
+  const b=$('#ttBtn');b.disabled=true;b.textContent='Pilih cara tutup';b.dataset.arm='';
+  $('#ttAlasan').value='';$('#ttSampai').value='';$('#ttSampai').min=TGL;$('#ttSampai').max=today();
+  if(en.normal)pilihTutup('normal');
+  openOv('#ovTutup')}
+function pilihTutup(m){TT.mode=m;$$('#ttOpsi .op').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('#ttLiburSd').hidden=m!=='libur';$('#ttAlasanW').hidden=m==='normal';
+  const b=$('#ttBtn');b.disabled=false;b.dataset.arm='';
+  b.textContent=m==='normal'?'Tutup hari':m==='libur'?'Tutup sebagai libur':'Tutup dengan tanda data tidak lengkap'}
+$$('#ttOpsi .op').forEach(b=>b.onclick=()=>{if(!b.disabled)pilihTutup(b.dataset.m)});
+$('#ttBtn').onclick=async()=>{
+  const err=t=>{$('#ttErr').textContent=t;$('#ttErr').hidden=false};$('#ttErr').hidden=true;
+  const m=TT.mode,al=$('#ttAlasan').value.trim(),b=$('#ttBtn');if(!m)return;
+  if(m!=='normal'&&!al)return err('Alasan wajib diisi');
+  let sampai=TGL;
+  if(m==='libur'&&$('#ttSampai').value){sampai=$('#ttSampai').value;if(sampai<TGL||sampai>today())return err('Tanggal akhir libur tidak valid')}
+  const n=Math.round((new Date(sampai+'T00:00:00')-new Date(TGL+'T00:00:00'))/864e5)+1;
+  if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent=n>1?`Yakin tutup ${n} hari sebagai libur? Tekan lagi`:'Yakin? Tekan sekali lagi';return}
+  b.dataset.arm='';b.disabled=true;let t=TGL,ok=0;
+  try{while(t<=sampai){
+      if(m==='normal')await rpc('tutup_hari',{p_tanggal:t});else await rpc('tutup_khusus',{p_tanggal:t,p_jenis:m,p_alasan:al});
+      ok++;t=addD(t,1)}}
+  catch(e){err((ok?ok+' hari sudah ditutup. Berhenti di '+tglPanjang(t)+': ':'')+pesan(e));pilihTutup(m);await segarkan();return}
+  $('#ovTutup').classList.remove('on');
+  toast(n>1?n+' hari ditutup sebagai libur ✓':tglPanjang(TGL)+' ditutup ✓');
+  // Lanjut ke hari berikutnya (memudahkan input ulang); tetap di tanggal ini kalau sudah hari ini.
+  const next=addD(sampai,1);if(next<=today())gantiTgl(next);else{TGL=sampai;await segarkan()}};
 
 // ───── Bon ─────
 let SALDO=null;
@@ -581,12 +679,90 @@ function renderSaldo(){const S=SALDO||C().saldo;
     <button class="btn wide" id="sTog">${semuaAkun?'Sembunyikan akun bersaldo nol':'Tampilkan semua akun'}</button>`+h;
   $('#sTog').onclick=()=>{semuaAkun=!semuaAkun;renderSaldo()}}
 
+// ───── Rekap bulanan (bulan Masehi) ─────
+const SEKTOR={parfum:'Parfum',altul:'Altul',quran:"Al-Qur'an"};
+let BLN=today().slice(0,7),REKAP=null,REKAP_ROWS=[];
+const blnAkhir=b=>{const [y,m]=b.split('-').map(Number);return ymd(new Date(y,m,0))};
+const blnNama=b=>{const [y,m]=b.split('-').map(Number);return BULAN[m-1]+' '+y};
+const geserBln=(b,n)=>{const [y,m]=b.split('-').map(Number);return ymd(new Date(y,m-1+n,1)).slice(0,7)};
+function periodeBln(){const dari=BLN+'-01',akhir=blnAkhir(BLN);return{dari,sampai:akhir<today()?akhir:today()}}
+async function muatRekap(){renderRekap();if(!online())return;const {dari,sampai}=periodeBln(),bln=BLN;if(dari>today())return;
+  try{const [mut,hari,saldo]=await Promise.all([rpc('mutasi_periode',{p_dari:dari,p_sampai:sampai}),
+      get(`hari_buku?select=tanggal,status,kelengkapan&tanggal=gte.${dari}&tanggal=lte.${sampai}&order=tanggal.asc`),
+      rpc('saldo_per',{p_tanggal:sampai,p_sesi:'malam'})]);
+    if(bln!==BLN)return;
+    REKAP={bln,dari,sampai,mut,hari,saldo:Object.fromEntries(saldo.map(x=>[x.kode,Number(x.saldo)]))};C().rekap=REKAP;save()}
+  catch(e){if(!e.net)toast(pesan(e),4000)}
+  renderRekap()}
+function hitungRekap(R){
+  const ak=C().akun||[],gol=k=>(ak.find(a=>a.kode===k)||{}).golongan;
+  const sum=f=>R.mut.filter(f).reduce((s,x)=>({d:s.d+Number(x.debit),k:s.k+Number(x.kredit)}),{d:0,k:0});
+  const net=(f,normal)=>{const s=sum(f);return normal==='D'?s.d-s.k:s.k-s.d};
+  const out=[];
+  const mulai=tglMulai()&&tglMulai()>R.dari?tglMulai():R.dari;let n=0;for(let t=mulai;t<=R.sampai;t=addD(t,1))n++;
+  const c={lengkap:0,tidak_lengkap:0,libur:0};R.hari.forEach(h=>{if(h.status==='ditutup')c[h.kelengkapan||'lengkap']++});
+  out.push({j:'Status hari',b:[['Ditutup lengkap',c.lengkap,'hari'],['Ditutup · data tidak lengkap',c.tidak_lengkap,'hari'],['Libur / opname',c.libur,'hari'],
+    ['Belum ditutup',Math.max(0,n-c.lengkap-c.tidak_lengkap-c.libur),'hari']],warn:c.tidak_lengkap});
+  const jual=[],jualSek={};let totJual=0;
+  Object.keys(SEKTOR).forEach(s=>ak.filter(a=>a.golongan==='penjualan'&&a.sektor===s).forEach(a=>{const v=net(x=>x.kode===a.kode,'K');if(v)jual.push([a.nama,v]);jualSek[s]=(jualSek[s]||0)+v;totJual+=v}));
+  out.push({j:'Penjualan',b:jual,t:totJual});
+  const bel=[],belSek={};let totBel=0;
+  Object.keys(SEKTOR).forEach(s=>{const ks=ak.filter(a=>a.golongan==='persediaan'&&a.sektor===s).map(a=>a.kode);
+    const beli=sum(x=>ks.includes(x.kode)&&x.jenis!=='koreksi'&&x.jenis!=='barang_rusak').d,kor=sum(x=>ks.includes(x.kode)&&x.jenis==='koreksi');
+    const v=beli-(kor.k-kor.d);belSek[s]=v;totBel+=v;bel.push(['Belanja '+SEKTOR[s],v])});
+  out.push({j:'Belanja barang',b:bel,t:totBel});
+  out.push({j:'Belanja ÷ jualan (info arus kas)',b:Object.keys(SEKTOR).map(s=>[SEKTOR[s],jualSek[s]>0?Math.round(belSek[s]/jualSek[s]*100):null,'%'])});
+  const by=ak.filter(a=>a.kelompok==='beban').map(a=>[a.nama,net(x=>x.kode===a.kode,'D')]).filter(r=>r[1]);
+  out.push({j:'Biaya toko',b:by,t:by.reduce((s,r)=>s+r[1],0)});
+  out.push({j:'Uang keluar & masuk lainnya',b:[['Setoran / hasil ndalem (prive)',net(x=>gol(x.kode)==='prive','D')],['Zakat dibayar',net(x=>gol(x.kode)==='zakat','D')],
+    ['Barang modal dibeli',net(x=>gol(x.kode)==='aset_tetap','D')],['Bayar hutang supplier',net(x=>gol(x.kode)==='hutang'&&x.jenis!=='belanja_tempo','D')],
+    ['Belanja tempo (hutang baru)',sum(x=>gol(x.kode)==='hutang'&&x.jenis==='belanja_tempo').k],['Modal masuk dari Kiai',net(x=>gol(x.kode)==='modal','K')],
+    ['Barang rusak (BS)',net(x=>gol(x.kode)==='bs','D')]]});
+  const bk=sum(x=>gol(x.kode)==='bon');
+  out.push({j:'Bon internal',b:[['Bon keluar',bk.d],['Bon dibayar',bk.k],['Perubahan bersih',bk.d-bk.k]]});
+  out.push({j:'Selisih hitung uang',b:[['Selisih kas harian (+ kurang / − lebih)',net(x=>x.kode==='7-101','D')],
+    ['Selisih masa data tidak lengkap (+ kurang / − lebih)',net(x=>x.kode==='7-102','D')]]});
+  const sa=k=>R.saldo[k]||0,tot=g=>ak.filter(a=>a.golongan===g).reduce((s,a)=>s+sa(a.kode),0);
+  out.push({j:'Saldo akhir · '+tglPanjang(R.sampai),b:[...ak.filter(a=>a.golongan==='kas').map(a=>[a.nama,sa(a.kode)]),
+    ['Shopee (3 akun)',tot('shopee')],['Bon internal',tot('bon')],['Piutang pelanggan',tot('piutang')],['Hutang supplier',tot('hutang')]]});
+  return out}
+const fmtRekap=r=>r[2]==='hari'?r[1]+' hari':r[2]==='%'?(r[1]==null?'—':r[1]+'%'):rp(r[1]);
+function renderRekap(){$('#rkBln').textContent=blnNama(BLN);$('#rkNext').disabled=geserBln(BLN,1)>today().slice(0,7);
+  const R=REKAP&&REKAP.bln===BLN?REKAP:(C().rekap&&C().rekap.bln===BLN?C().rekap:null);
+  $('#rkCsvRekap').disabled=!R;$('#rkCsvBuku').disabled=!R||!online();
+  if(!R){REKAP_ROWS=[];$('#rkIsi').innerHTML='<div class="empty">'+(online()?'Memuat…':'Butuh internet untuk memuat rekap')+'</div>';return}
+  const sek=hitungRekap(R);REKAP_ROWS=sek;const w=sek[0].warn;
+  $('#rkIsi').innerHTML=`<div class="hint">${esc(tglPanjang(tglMulai()&&tglMulai()>R.dari?tglMulai():R.dari))} s/d ${esc(tglPanjang(R.sampai))}</div>`
+    +(w?`<div class="banner kurang" style="margin-top:8px">${w} hari ditutup dengan data tidak lengkap — angka bulan ini belum bisa dicocokkan penuh dengan Excel.</div>`:'')
+    +sek.map(s=>`<div class="sec"><span>${esc(s.j)}</span>${s.t!=null?`<span>${rp(s.t)}</span>`:''}</div><div class="card"><table class="tbl">`
+      +(s.b.length?s.b.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${fmtRekap(r)}</td></tr>`).join(''):'<tr><td class="hint">Tidak ada</td></tr>')+'</table></div>').join('')}
+$('#rkPrev').onclick=()=>{BLN=geserBln(BLN,-1);muatRekap()};
+$('#rkNext').onclick=()=>{BLN=geserBln(BLN,1);muatRekap()};
+// CSV untuk Excel (Indonesia): pemisah titik koma, UTF-8 dengan BOM. Teks diawali = + - @ diberi ' supaya tidak dijalankan sebagai rumus.
+function csvSel(v){if(v==null)return'';if(typeof v==='number')return String(v);v=String(v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;
+  return/[;"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+function unduh(nama,rows){const csv='﻿'+rows.map(r=>r.map(csvSel).join(';')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=nama;
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+$('#rkCsvRekap').onclick=()=>{const rows=[['Rekap kas '+blnNama(BLN)],['Bagian','Pos','Nilai','Satuan']];
+  REKAP_ROWS.forEach(s=>{s.b.forEach(r=>rows.push([s.j,r[0],r[1],r[2]||'Rp']));if(s.t!=null)rows.push([s.j,'Total',s.t,'Rp'])});
+  unduh('rekap-kas-'+BLN+'.csv',rows)};
+$('#rkCsvBuku').onclick=async()=>{const {dari,sampai}=periodeBln(),b=$('#rkCsvBuku');b.disabled=true;
+  try{const rows=[['Tanggal','Sesi','No','Jenis','Keterangan','Kode akun','Nama akun','Debit','Kredit']];
+    for(let off=0;;off+=1000){
+      const xs=await get(`v_buku_harian?select=tanggal,sesi,no,jenis_nama,keterangan,akun,akun_nama,debit,kredit&tanggal=gte.${dari}&tanggal=lte.${sampai}&order=tanggal.asc,no.asc,akun.asc&limit=1000&offset=${off}`);
+      xs.forEach(x=>rows.push([x.tanggal,x.sesi,Number(x.no),x.jenis_nama,x.keterangan,x.akun,x.akun_nama,Number(x.debit),Number(x.kredit)]));
+      if(xs.length<1000)break}
+    unduh('buku-kas-'+BLN+'.csv',rows);toast((rows.length-1)+' baris diunduh')}
+  catch(e){toast(pesan(e),4000)}
+  b.disabled=false};
+
 // ───── Atur & login ─────
 function renderAtur(){const on=!!ST.sy.refresh;$('#aturLogin').hidden=on;$('#aturOn').hidden=!on;$('#verTxt').textContent='Versi '+APP_VER;
   if(!on){let t={};try{t=JSON.parse(localStorage.getItem(TAGIHAN_SYNC)||'{}')}catch(e){}
     if(!$('#lgUrl').value)$('#lgUrl').value=ST.sy.url||t.url||'';if(!$('#lgKey').value)$('#lgKey').value=ST.sy.key||t.key||'';if(!$('#lgEmail').value)$('#lgEmail').value=ST.sy.email||t.email||'';return}
   const me=C().me;$('#atNama').textContent=me?me.nama:'(belum terdaftar)';$('#atPeran').textContent=me?me.peran:'—';$('#atEmail').textContent=ST.sy.email||'';
-  $('#atMulai').textContent=tglMulai()?tglPanjang(tglMulai()):'belum diisi';$('#atAmbang').textContent=rp(ambang());
+  $('#atMulai').textContent=tglMulai()?tglPanjang(tglMulai()):'belum diisi';$('#atAmbang').textContent=rp(ambang());$('#atIU').textContent=batasIU()?tglPanjang(batasIU()):'belum diatur';
   $('#awalCard').hidden=!(bisaCatat()&&tglMulai()&&C().adaSaldoAwal===false)}
 $('#lgBtn').onclick=async()=>{const url=$('#lgUrl').value.trim().replace(/\/+$/,'').replace(/\/rest\/v1$/,''),key=$('#lgKey').value.trim(),email=$('#lgEmail').value.trim(),pass=$('#lgPass').value;
   if(!/^(https:\/\/.+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(url))return toast('Project URL harus diawali https://');

@@ -62,6 +62,11 @@ create table if not exists keuangan.hari_buku (
   ditutup_oleh uuid references auth.users(id),
   ditutup_pada timestamptz
 );
+-- Cara hari ditutup: lengkap (hitung uang lengkap), tidak_lengkap (masa input ulang), libur (toko tutup / opname).
+alter table keuangan.hari_buku add column if not exists kelengkapan text
+  check (kelengkapan in ('lengkap','tidak_lengkap','libur'));
+alter table keuangan.hari_buku add column if not exists catatan_tutup text;
+alter table keuangan.hari_buku add column if not exists akun_tak_dihitung text[];
 
 create table if not exists keuangan.jurnal (
   id           uuid primary key,                       -- dibuat di HP, aman untuk kirim ulang
@@ -117,7 +122,8 @@ create table if not exists keuangan.audit_log (
 
 insert into keuangan.pengaturan (kunci, nilai, ket) values
   ('tanggal_mulai',  'null',  'Tanggal saldo awal. Catatan sebelum tanggal ini ditolak.'),
-  ('ambang_selisih', '10000', 'Selisih hitung uang (lebih/kurang) sebesar ini ke atas wajib diberi keterangan.')
+  ('ambang_selisih', '10000', 'Selisih hitung uang (lebih/kurang) sebesar ini ke atas wajib diberi keterangan.'),
+  ('input_ulang_sampai', 'null', 'Masa input ulang: sampai tanggal ini hari boleh ditutup tanpa hitung uang lengkap (ditandai data tidak lengkap), dan selisih hitung uang masuk akun 7-102.')
 on conflict (kunci) do nothing;
 
 insert into keuangan.akun (kode, nama, kelompok, golongan, saldo_normal, sektor) values
@@ -174,6 +180,7 @@ insert into keuangan.akun (kode, nama, kelompok, golongan, saldo_normal, sektor)
   ('6-108','Penyusutan',                      'beban','susut','D',null),
   ('6-199','Beban lain-lain',                 'beban','beban','D',null),
   ('7-101','Selisih kas',                     'lain','selisih_kas','D',null),
+  ('7-102','Selisih masa data tidak lengkap', 'lain','selisih_kas','D',null),
   ('7-201','Penghapusan piutang',             'lain','hapus_piutang','D',null),
   ('8-101','Zakat',                           'distribusi','zakat','D',null)
 on conflict (kode) do nothing;
@@ -391,9 +398,11 @@ begin
     insert into keuangan.jurnal (id, tanggal, sesi, jenis, keterangan)
     values (v_jid, p_tanggal, p_sesi, 'selisih_kas',
             'Selisih hitung ' || v_nama || coalesce(': ' || nullif(btrim(p_keterangan), ''), ''));
+    -- Masa input ulang: selisih dipisah ke 7-102 supaya tidak tercampur selisih kas harian biasa.
     insert into keuangan.jurnal_baris (jurnal_id, akun, debit, kredit) values
-      (v_jid, p_akun,   greatest(v_sel, 0), greatest(-v_sel, 0)),
-      (v_jid, '7-101',  greatest(-v_sel, 0), greatest(v_sel, 0));
+      (v_jid, p_akun, greatest(v_sel, 0), greatest(-v_sel, 0)),
+      (v_jid, case when p_tanggal <= keuangan.batas_input_ulang() then '7-102' else '7-101' end,
+              greatest(-v_sel, 0), greatest(v_sel, 0));
   end if;
 
   insert into keuangan.rekonsiliasi_kas (id, tanggal, sesi, akun, saldo_buku, fisik, keterangan, jurnal_selisih)
@@ -402,15 +411,50 @@ begin
   return jsonb_build_object('id', p_id, 'saldo_buku', v_buku, 'fisik', p_fisik, 'selisih', v_sel, 'status', 'baru');
 end $$;
 
--- Tutup hari. Syarat: hari-hari sebelumnya sudah ditutup, semua akun kas sudah dihitung
+-- Semua hari dari tanggal mulai sampai sehari sebelum p_tanggal harus sudah ditutup
+-- (termasuk hari tanpa catatan: ditutup sebagai libur), supaya tidak ada hari yang terlewat.
+create or replace function keuangan.cek_urut_tutup(p_tanggal date) returns void
+language plpgsql stable security definer set search_path = '' as $$
+declare v_mulai date; v_kosong date;
+begin
+  select (nilai #>> '{}')::date into v_mulai from keuangan.pengaturan where kunci = 'tanggal_mulai';
+  select min(d::date) into v_kosong
+    from generate_series(v_mulai::timestamp, (p_tanggal - 1)::timestamp, interval '1 day') d
+   where not exists (select 1 from keuangan.hari_buku h where h.tanggal = d::date and h.status = 'ditutup');
+  if v_kosong is not null then raise exception 'Tutup dulu tanggal %', v_kosong; end if;
+end $$;
+
+create or replace function keuangan.batas_input_ulang() returns date
+language sql stable security definer set search_path = '' as $$
+  select (nilai #>> '{}')::date from keuangan.pengaturan where kunci = 'input_ulang_sampai'
+$$;
+
+-- Hasil cek hitung uang malam per akun kas: daftar akun yang belum dihitung.
+-- Error kalau ada akun yang sudah dihitung tapi ada catatan sesudahnya.
+create or replace function keuangan.cek_hitungan(p_tanggal date) returns text[]
+language plpgsql stable security definer set search_path = '' as $$
+declare v_akun record; v_fisik bigint; v_tak text[] := '{}';
+begin
+  for v_akun in select kode, nama from keuangan.akun where golongan = 'kas' and aktif order by kode loop
+    select fisik into v_fisik from keuangan.rekonsiliasi_kas
+     where tanggal = p_tanggal and sesi = 'malam' and akun = v_akun.kode
+     order by dibuat_pada desc limit 1;
+    if not found then
+      v_tak := v_tak || v_akun.kode;
+    elsif keuangan.saldo(v_akun.kode, p_tanggal, 'malam') <> v_fisik then
+      raise exception 'Ada catatan % setelah hitung uang; hitung ulang', v_akun.nama;
+    end if;
+  end loop;
+  return v_tak;
+end $$;
+
+-- Tutup hari normal. Syarat: hari-hari sebelumnya sudah ditutup, semua akun kas sudah dihitung
 -- sesi malam, dan tidak ada catatan baru setelah hitungan terakhir.
 create or replace function keuangan.tutup_hari(p_tanggal date) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_status text;
-  v_lalu   date;
-  v_akun   record;
-  v_fisik  bigint;
+  v_tak    text[];
 begin
   perform keuangan.wajib_admin();
 
@@ -418,26 +462,86 @@ begin
   if not found then raise exception 'Belum ada catatan tanggal %', p_tanggal; end if;
   if v_status = 'ditutup' then raise exception 'Tanggal % sudah ditutup', p_tanggal; end if;
 
-  select min(tanggal) into v_lalu from keuangan.hari_buku where status = 'terbuka' and tanggal < p_tanggal;
-  if v_lalu is not null then raise exception 'Tutup dulu tanggal %', v_lalu; end if;
+  perform keuangan.cek_urut_tutup(p_tanggal);
 
-  for v_akun in select kode, nama from keuangan.akun where golongan = 'kas' and aktif order by kode loop
-    select fisik into v_fisik from keuangan.rekonsiliasi_kas
-     where tanggal = p_tanggal and sesi = 'malam' and akun = v_akun.kode
-     order by dibuat_pada desc limit 1;
-    if not found then
-      raise exception 'Hitung uang malam % belum diisi', v_akun.nama;
-    end if;
-    if keuangan.saldo(v_akun.kode, p_tanggal, 'malam') <> v_fisik then
-      raise exception 'Ada catatan % setelah hitung uang; hitung ulang', v_akun.nama;
-    end if;
-  end loop;
+  v_tak := keuangan.cek_hitungan(p_tanggal);
+  if cardinality(v_tak) > 0 then
+    raise exception 'Hitung uang malam % belum diisi', (select nama from keuangan.akun where kode = v_tak[1]);
+  end if;
 
   update keuangan.hari_buku
-     set status = 'ditutup', ditutup_oleh = auth.uid(), ditutup_pada = now()
+     set status = 'ditutup', kelengkapan = 'lengkap', ditutup_oleh = auth.uid(), ditutup_pada = now()
    where tanggal = p_tanggal;
 
-  return jsonb_build_object('tanggal', p_tanggal, 'status', 'ditutup');
+  return jsonb_build_object('tanggal', p_tanggal, 'status', 'ditutup', 'kelengkapan', 'lengkap');
+end $$;
+
+-- Tutup khusus:
+--   'libur'         toko tutup / opname. Tidak boleh ada catatan di hari itu. Admin & cadangan, kapan saja.
+--   'tidak_lengkap' masa input ulang (tanggal ≤ pengaturan input_ulang_sampai). Hitung uang boleh tidak
+--                   lengkap; akun yang tidak dihitung dicatat. Hanya admin utama. Alasan wajib.
+create or replace function keuangan.tutup_khusus(p_tanggal date, p_jenis text, p_alasan text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_status text;
+  v_batas  date;
+  v_tak    text[] := '{}';
+begin
+  if p_jenis = 'libur' then
+    perform keuangan.wajib_admin();
+  elsif p_jenis = 'tidak_lengkap' then
+    if coalesce(keuangan.peran_saya(), '') <> 'admin' then
+      raise exception 'Tidak punya izin: tutup data tidak lengkap hanya admin utama';
+    end if;
+  else
+    raise exception 'Jenis tutup harus libur atau tidak_lengkap';
+  end if;
+  if coalesce(btrim(p_alasan), '') = '' then raise exception 'Alasan wajib diisi'; end if;
+
+  perform keuangan.siapkan_hari(p_tanggal);
+  select status into v_status from keuangan.hari_buku where tanggal = p_tanggal for update;
+  if v_status = 'ditutup' then raise exception 'Tanggal % sudah ditutup', p_tanggal; end if;
+
+  perform keuangan.cek_urut_tutup(p_tanggal);
+
+  if p_jenis = 'libur' then
+    if exists (select 1 from keuangan.jurnal where tanggal = p_tanggal) then
+      raise exception 'Tanggal % ada catatan; tidak bisa ditutup sebagai libur', p_tanggal;
+    end if;
+  else
+    v_batas := keuangan.batas_input_ulang();
+    if v_batas is null or p_tanggal > v_batas then
+      raise exception 'Tanggal % di luar masa input ulang (sampai %)', p_tanggal, coalesce(v_batas::text, 'belum diatur');
+    end if;
+    v_tak := keuangan.cek_hitungan(p_tanggal);
+  end if;
+
+  update keuangan.hari_buku
+     set status = 'ditutup', kelengkapan = p_jenis, catatan_tutup = btrim(p_alasan),
+         akun_tak_dihitung = case when p_jenis = 'tidak_lengkap' then v_tak end,
+         ditutup_oleh = auth.uid(), ditutup_pada = now()
+   where tanggal = p_tanggal;
+
+  return jsonb_build_object('tanggal', p_tanggal, 'status', 'ditutup', 'kelengkapan', p_jenis, 'akun_tak_dihitung', v_tak);
+end $$;
+
+-- Jumlah debit & kredit per akun & jenis catatan dalam periode (tanpa saldo awal) — untuk rekap bulanan.
+drop function if exists keuangan.mutasi_periode(date, date);
+create function keuangan.mutasi_periode(p_dari date, p_sampai date)
+returns table (kode text, jenis text, debit bigint, kredit bigint)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  if coalesce(keuangan.peran_saya(), '') not in ('admin','cadangan','kiai') then
+    raise exception 'Tidak punya izin';
+  end if;
+  return query
+    select b.akun, j.jenis, sum(b.debit)::bigint, sum(b.kredit)::bigint
+      from keuangan.jurnal_baris b
+      join keuangan.jurnal j on j.id = b.jurnal_id
+     where j.tanggal between p_dari and p_sampai and j.jenis <> 'saldo_awal'
+     group by b.akun, j.jenis
+     order by b.akun, j.jenis;
 end $$;
 
 -- Saldo semua akun sampai akhir sesi tertentu (untuk layar hitung uang & buku harian).
@@ -616,3 +720,5 @@ grant execute on function keuangan.catat(uuid, date, text, text, text, jsonb, uu
 grant execute on function keuangan.hitung_kas(uuid, date, text, text, bigint, text)     to authenticated;
 grant execute on function keuangan.tutup_hari(date)                                     to authenticated;
 grant execute on function keuangan.saldo_per(date, text)                               to authenticated;
+grant execute on function keuangan.tutup_khusus(date, text, text)                      to authenticated;
+grant execute on function keuangan.mutasi_periode(date, date)                          to authenticated;

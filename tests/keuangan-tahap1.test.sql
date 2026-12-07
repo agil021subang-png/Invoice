@@ -199,6 +199,55 @@ select tes.gagal($$insert into keuangan.jurnal (id, tanggal, sesi, jenis) values
                    insert into keuangan.jurnal_baris (jurnal_id, akun, kredit) values ('30000000-0000-0000-0000-000000000001', '1-101', 4)$$, 'tidak seimbang');
 select tes.gagal($$insert into keuangan.jurnal (id, tanggal, sesi, jenis) values ('30000000-0000-0000-0000-000000000002', '2026-12-03', 'pagi', 'biaya')$$, 'minimal 2 baris');
 
+-- ── Tutup khusus & masa input ulang ──
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tes.sama((select kelengkapan from keuangan.hari_buku where tanggal = '2026-12-01'), 'lengkap', 'tutup normal tercatat lengkap');
+select tes.gagal($$select keuangan.tutup_khusus('2026-12-02', 'tidak_lengkap', 'x')$$, 'di luar masa input ulang (sampai belum diatur)');
+select tes.gagal($$select keuangan.tutup_khusus('2026-12-02', 'libur', 'Opname')$$, 'ada catatan');
+select tes.gagal($$select keuangan.tutup_khusus('2026-12-02', 'tidak_lengkap', '  ')$$, 'Alasan wajib');
+select tes.gagal($$select keuangan.tutup_khusus('2026-12-02', 'tutup', 'x')$$, 'harus libur atau tidak_lengkap');
+
+reset role;
+update keuangan.pengaturan set nilai = '"2026-12-05"' where kunci = 'input_ulang_sampai';
+set role authenticated;
+
+-- Di masa input ulang, selisih hitung uang masuk 7-102, bukan 7-101
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '7-101'), 10000::bigint, '7-101 sebelum');
+select keuangan.hitung_kas(gen_random_uuid(), '2026-12-02', 'malam', '1-102', 5275000, 'Ada setoran belum dicatat');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '7-102'), -20000::bigint, 'selisih masa input ulang di 7-102');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '7-101'), 10000::bigint, '7-101 tidak berubah');
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select tes.gagal($$select keuangan.tutup_khusus('2026-12-02', 'tidak_lengkap', 'x')$$, 'hanya admin utama');
+select tes.gagal($$select keuangan.tutup_khusus('2026-12-02', 'libur', 'x')$$, 'Tidak punya izin');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+
+select keuangan.tutup_khusus('2026-12-02', 'tidak_lengkap', 'Uang dalem & ATM tidak ada data');
+select tes.sama((select kelengkapan || '|' || array_to_string(akun_tak_dihitung, ',') || '|' || catatan_tutup
+                   from keuangan.hari_buku where tanggal = '2026-12-02'),
+                'tidak_lengkap|1-101,1-103|Uang dalem & ATM tidak ada data', 'tanda data tidak lengkap & akun yang tidak dihitung');
+select keuangan.tutup_khusus('2026-12-03', 'tidak_lengkap', 'Belum dihitung');
+select tes.sama((select cardinality(akun_tak_dihitung) from keuangan.hari_buku where tanggal = '2026-12-03'), 3, 'semua akun kas tidak dihitung');
+select keuangan.tutup_khusus('2026-12-04', 'libur', 'Opname');
+select tes.gagal($$select keuangan.catat(gen_random_uuid(), '2026-12-04', 'pagi', 'biaya', null,
+  '[{"akun":"6-102","debit":1},{"akun":"1-101","kredit":1}]')$$, 'sudah ditutup');
+-- hari tanpa catatan pun tidak boleh dilewati
+select tes.gagal($$select keuangan.tutup_khusus('2026-12-06', 'libur', 'Libur')$$, 'Tutup dulu tanggal 2026-12-05');
+select keuangan.tutup_khusus('2026-12-05', 'libur', 'Libur');
+select tes.gagal($$select keuangan.tutup_khusus('2026-12-06', 'tidak_lengkap', 'x')$$, 'di luar masa input ulang');
+select tes.gagal($$select keuangan.tutup_khusus('2026-12-07', 'libur', 'Libur')$$, 'Tutup dulu tanggal 2026-12-06');
+select tes.sama((select count(*) from keuangan.hari_buku where status = 'ditutup')::int, 5, 'jumlah hari ditutup');
+
+-- Mutasi periode (rekap bulanan), tanpa saldo awal
+select tes.sama((select sum(kredit) from keuangan.mutasi_periode('2026-12-01', '2026-12-31') where kode = '4-101')::bigint, 300000::bigint, 'mutasi penjualan parfum ecer');
+select tes.sama((select sum(debit) from keuangan.mutasi_periode('2026-12-01', '2026-12-31') where kode = '1-401')::bigint, 9000000::bigint, 'mutasi persediaan tanpa saldo awal');
+select tes.sama((select debit from keuangan.mutasi_periode('2026-12-01', '2026-12-31') where kode = '1-401' and jenis = 'belanja_tempo'), 4000000::bigint, 'mutasi dipisah per jenis');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select tes.gagal($$select * from keuangan.mutasi_periode('2026-12-01', '2026-12-31')$$, 'Tidak punya izin');
+select tes.gagal($$select keuangan.tutup_khusus('2026-12-06', 'libur', 'x')$$, 'Tidak punya izin');
+reset role;
+
 -- ── Kontrol akhir ──
 select tes.sama((select selisih from keuangan.v_cek_buku), 0::bigint, 'buku seimbang');
 select tes.sama((select count(*) from keuangan.audit_log where tabel = 'hari_buku' and aksi = 'UPDATE')::int > 0, true, 'audit tutup hari');

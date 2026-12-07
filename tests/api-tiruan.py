@@ -84,7 +84,9 @@ class H(SimpleHTTPRequestHandler):
                 elif k == 'order':
                     order = ' order by ' + ','.join(ident(p.split('.')[0]) + (' desc' if p.endswith('.desc') else ' asc') for p in v.split(','))
                 elif k == 'limit':
-                    limit = ' limit %d' % int(v)
+                    limit = ' limit %d' % int(v) + limit
+                elif k == 'offset':
+                    limit = limit + ' offset %d' % int(v)
                 else:
                     op, val = v.split('.', 1)
                     where.append('%s %s %s' % (ident(k), OPS[op], lit(val)))

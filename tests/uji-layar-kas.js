@@ -21,7 +21,7 @@ async function tungguTeks(page, sel, isi) {
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, acceptDownloads: true });
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', e => errs.push(e.message));
@@ -97,8 +97,14 @@ async function tungguTeks(page, sel, isi) {
   await tungguTeks(page, '#hKas', 'selisih −Rp15.000');
   ok((await teks(page, '#hKas')).includes('✓ cocok'), 'brankas & ATM cocok, dalem selisih −Rp15.000');
 
-  // Tutup hari
-  await page.click('#bTutup'); await page.click('#bTutup');
+  // Tutup hari (normal) → app langsung pindah ke hari berikutnya
+  await page.click('#bTutup'); await page.waitForSelector('#ovTutup.on');
+  ok(await page.locator('#ttOpsi [data-m=libur]').isDisabled(), 'libur tidak bisa dipilih kalau hari ada catatan');
+  ok(await page.locator('#ttOpsi [data-m=normal].on').count() === 1, 'semua uang sudah dihitung → tutup normal terpilih');
+  await page.click('#ttBtn'); await page.click('#ttBtn');
+  await tungguTeks(page, '#dTxt', 'Rabu, 21 Oktober 2026');
+  ok(true, 'setelah ditutup langsung pindah ke 21 Oktober');
+  await page.click('#dPrev'); await tungguTeks(page, '#dTxt', 'Selasa, 20 Oktober 2026');
   await tungguTeks(page, '#dStat', 'Ditutup');
   ok(await page.isDisabled('#bCatat'), 'hari ditutup → tombol catat mati');
   await page.screenshot({ path: SHOT + '/1-hari.png', fullPage: true });
@@ -131,6 +137,53 @@ async function tungguTeks(page, sel, isi) {
   await page.waitForFunction(() => !document.querySelector('#hList .wait') && document.querySelector('#hList').innerText.includes('Rp250.000'), null, { timeout: 8000 });
   ok(true, 'online lagi: catatan terkirim otomatis');
 
+  // Mode input ulang: 21 Okt ditutup tanpa hitung uang, diberi tanda data tidak lengkap
+  await page.click('#bTutup'); await page.waitForSelector('#ovTutup.on');
+  ok(await page.locator('#ttOpsi [data-m=normal]').isDisabled(), 'tutup normal mati kalau uang belum dihitung');
+  await page.click('#ttOpsi [data-m=tidak_lengkap]');
+  await page.click('#ttBtn');
+  ok((await teks(page, '#ttErr')).includes('Alasan wajib'), 'tutup data tidak lengkap tanpa alasan ditolak');
+  await page.fill('#ttAlasan', 'Uang tidak dihitung'); await page.click('#ttBtn'); await page.click('#ttBtn');
+  await tungguTeks(page, '#dTxt', 'Kamis, 22 Oktober 2026');
+  await page.click('#dPrev'); await tungguTeks(page, '#dStat', 'data tidak lengkap');
+  await tungguTeks(page, '#hBanner', 'Uang tidak dihitung');
+  ok((await teks(page, '#hBanner')).includes('Tidak dihitung: Kas dalem'), 'hari diberi tanda & daftar uang yang tidak dihitung');
+  ok(await page.isDisabled('#bCatat'), 'hari data tidak lengkap juga terkunci');
+  await page.screenshot({ path: SHOT + '/5-tidak-lengkap.png', fullPage: true });
+
+  // Libur / opname beberapa hari sekaligus: 22–24 Okt
+  await page.click('#dNext'); await tungguTeks(page, '#dTxt', 'Kamis, 22 Oktober 2026');
+  await page.waitForFunction(() => !document.querySelector('#bTutup').disabled);
+  await page.click('#bTutup'); await page.waitForSelector('#ovTutup.on');
+  await page.click('#ttOpsi [data-m=libur]');
+  await page.fill('#ttSampai', '2026-10-24'); await page.fill('#ttAlasan', 'Opname');
+  await page.click('#ttBtn');
+  ok((await teks(page, '#ttBtn')).includes('Yakin tutup 3 hari'), 'konfirmasi menyebut jumlah hari libur');
+  await page.click('#ttBtn');
+  await tungguTeks(page, '#dTxt', 'Minggu, 25 Oktober 2026');
+  await page.click('#dPrev'); await tungguTeks(page, '#dStat', 'Libur / opname');
+  await tungguTeks(page, '#hBanner', 'Opname');
+  ok(true, '22–24 Oktober tertutup sebagai libur, lanjut ke 25 Oktober');
+
+  // Rekap bulanan Oktober
+  await page.click('nav [data-t=rekap]');
+  await page.click('#rkPrev'); await page.click('#rkPrev');
+  await tungguTeks(page, '#rkBln', 'Oktober 2026');
+  await tungguTeks(page, '#rkIsi', 'Ditutup lengkap');
+  const rk = await teks(page, '#rkIsi');
+  ok(/Ditutup lengkap\s+1 hari/.test(rk) && /tidak lengkap\s+1 hari/.test(rk) && /Libur \/ opname\s+3 hari/.test(rk) && /Belum ditutup\s+7 hari/.test(rk), 'rekap: 1 lengkap, 1 tidak lengkap, 3 libur, 7 belum ditutup');
+  ok(/Penjualan Parfum ecer\s+Rp1\.000\.000/.test(rk) && /Penjualan Altul ecer\s+Rp250\.000/.test(rk) && rk.includes('Rp1.250.000'), 'penjualan Oktober Rp1.250.000 per akun');
+  ok(/Listrik\s+Rp150\.000/.test(rk), 'biaya listrik Rp150.000');
+  ok(/masa data tidak lengkap[^\n]*\s+Rp15\.000/.test(rk), 'selisih masa input ulang dipisah (Rp15.000)');
+  ok(rk.includes('1 hari ditutup dengan data tidak lengkap'), 'peringatan bulan ada data tidak lengkap');
+  await page.screenshot({ path: SHOT + '/6-rekap.png', fullPage: true });
+  const [dl1] = await Promise.all([page.waitForEvent('download'), page.click('#rkCsvRekap')]);
+  const csv1 = require('fs').readFileSync(await dl1.path(), 'utf8');
+  ok(dl1.suggestedFilename() === 'rekap-kas-2026-10.csv' && csv1.charCodeAt(0) === 0xfeff && csv1.includes('Penjualan;Penjualan Parfum ecer;1000000;Rp'), 'unduh rekap CSV (Excel, titik koma, angka utuh)');
+  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#rkCsvBuku')]);
+  const csv2 = require('fs').readFileSync(await dl2.path(), 'utf8').trim().split('\r\n');
+  ok(dl2.suggestedFilename() === 'buku-kas-2026-10.csv' && csv2[0].includes('Tanggal;Sesi;No') && csv2.some(l => l.includes('Token listrik')), 'unduh buku harian CSV (' + (csv2.length - 1) + ' baris)');
+
   // Bon
   await page.click('nav [data-t=bon]');
   await tungguTeks(page, '#bonIsi', 'Bon Ibu');
@@ -147,7 +200,7 @@ async function tungguTeks(page, sel, isi) {
 
   // Tidak ada angka singkatan (rb/jt/k)
   let semua = '';
-  for (const t of ['hari', 'bon', 'saldo', 'atur']) { await page.click(`nav [data-t=${t}]`); semua += await page.locator('body').innerText(); }
+  for (const t of ['hari', 'bon', 'rekap', 'saldo', 'atur']) { await page.click(`nav [data-t=${t}]`); semua += await page.locator('body').innerText(); }
   ok(!/\d\s?(rb|ribu|jt|juta|k)\b/i.test(semua), 'tidak ada angka disingkat (rb/jt/k)');
 
   // Kiai: hanya lihat
@@ -159,6 +212,9 @@ async function tungguTeks(page, sel, isi) {
   ok(await p2.locator('#hActs').isHidden(), 'Kiai tidak melihat tombol catat/hitung/tutup');
   await p2.click('nav [data-t=saldo]'); await tungguTeks(p2, '#saldoIsi', 'Buku seimbang');
   ok(true, 'Kiai bisa melihat neraca');
+  await p2.click('nav [data-t=rekap]'); await p2.click('#rkPrev'); await p2.click('#rkPrev');
+  await tungguTeks(p2, '#rkIsi', 'Penjualan Parfum ecer');
+  ok(true, 'Kiai bisa melihat rekap bulanan');
 
   ok(errs.length === 0, 'tidak ada error JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await browser.close();
