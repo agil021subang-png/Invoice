@@ -251,7 +251,21 @@ select tes.sama((select debit from keuangan.mutasi_periode('2026-12-01', '2026-1
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select tes.gagal($$select * from keuangan.mutasi_periode('2026-12-01', '2026-12-31')$$, 'Tidak punya izin');
 select tes.gagal($$select keuangan.tutup_khusus('2026-12-06', 'libur', 'x')$$, 'Tidak punya izin');
+
+-- Margin perkiraan: hanya admin utama, kasir tidak bisa membaca
+select tes.gagal($$select keuangan.atur_margin(25, 30, 20)$$, 'hanya diatur admin utama');
+select tes.sama((select count(*) from keuangan.pengaturan where kunci = 'margin_perkiraan')::int, 0, 'kasir tidak bisa membaca margin');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select tes.gagal($$select keuangan.atur_margin(25, 30, 20)$$, 'hanya diatur admin utama');
+select tes.sama((select nilai->>'parfum' from keuangan.pengaturan where kunci = 'margin_perkiraan'), null::text, 'margin bawaan kosong');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tes.gagal($$select keuangan.atur_margin(100, 30, 20)$$, 'di bawah 100 persen');
+select tes.gagal($$select keuangan.atur_margin(25, -1, 20)$$, 'di bawah 100 persen');
+select tes.gagal($$select keuangan.atur_margin(25.55, 30, 20)$$, '1 angka di belakang koma');
+select keuangan.atur_margin(25.5, 30, null);
+select tes.sama((select nilai::text from keuangan.pengaturan where kunci = 'margin_perkiraan'), '{"altul": 30, "quran": null, "parfum": 25.5}', 'margin tersimpan');
 reset role;
+select tes.sama((select count(*) from keuangan.audit_log where tabel = 'pengaturan' and data_baru->>'kunci' = 'margin_perkiraan')::int, 1, 'perubahan margin tercatat di audit');
 
 -- ── Kontrol akhir ──
 select tes.sama((select selisih from keuangan.v_cek_buku), 0::bigint, 'buku seimbang');
