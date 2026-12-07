@@ -87,6 +87,7 @@ async function tungguTeks(page, sel, isi) {
   await page.type('#hgIsi [data-a="1-101"] [data-f]', '1335000');
   await page.type('#hgIsi [data-a="1-102"] [data-f]', '10000000');
   await page.type('#hgIsi [data-a="1-103"] [data-f]', '70000000');
+  await page.type('#hgIsi [data-a="1-104"] [data-f]', '0');
   ok((await teks(page, '#hgIsi [data-a="1-101"] [data-s]')).includes('Kurang Rp15.000'), 'selisih kurang Rp15.000 terlihat sebelum simpan');
   await page.screenshot({ path: SHOT + '/3-hitung.png' });
   await page.click('#hgSave');
@@ -147,7 +148,7 @@ async function tungguTeks(page, sel, isi) {
   await tungguTeks(page, '#dTxt', 'Kamis, 22 Oktober 2026');
   await page.click('#dPrev'); await tungguTeks(page, '#dStat', 'data tidak lengkap');
   await tungguTeks(page, '#hBanner', 'Uang tidak dihitung');
-  ok((await teks(page, '#hBanner')).includes('Tidak dihitung: Kas dalem'), 'hari diberi tanda & daftar uang yang tidak dihitung');
+  ok((await teks(page, '#hBanner')).includes('Tidak dihitung: Kas dalem, Kas brankas, Bank (ATM), Kas laci'), 'hari diberi tanda & daftar uang yang tidak dihitung');
   ok(await page.isDisabled('#bCatat'), 'hari data tidak lengkap juga terkunci');
   await page.screenshot({ path: SHOT + '/5-tidak-lengkap.png', fullPage: true });
 

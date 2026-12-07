@@ -10,7 +10,8 @@
 --        select id, 'Agil', 'admin' from auth.users where email = '...';
 --      Peran: admin | cadangan | kiai | kasir.
 --   4. Isi tanggal mulai pembukuan (tanggal saldo awal):
---        update keuangan.pengaturan set nilai = '"2026-12-01"' where kunci = 'tanggal_mulai';
+--        update keuangan.pengaturan set nilai = '"2026-10-20"' where kunci = 'tanggal_mulai';
+--   5. Masa input ulang sudah diisi 31 Desember 2026 (pengaturan input_ulang_sampai). Ganti kalau perlu.
 --
 -- Aturan yang dijaga database (bukan cuma aplikasi):
 --   - Catatan hanya masuk lewat fungsi catat / hitung_kas / tutup_hari.
@@ -123,13 +124,14 @@ create table if not exists keuangan.audit_log (
 insert into keuangan.pengaturan (kunci, nilai, ket) values
   ('tanggal_mulai',  'null',  'Tanggal saldo awal. Catatan sebelum tanggal ini ditolak.'),
   ('ambang_selisih', '10000', 'Selisih hitung uang (lebih/kurang) sebesar ini ke atas wajib diberi keterangan.'),
-  ('input_ulang_sampai', 'null', 'Masa input ulang: sampai tanggal ini hari boleh ditutup tanpa hitung uang lengkap (ditandai data tidak lengkap), dan selisih hitung uang masuk akun 7-102.')
+  ('input_ulang_sampai', '"2026-12-31"', 'Masa input ulang: sampai tanggal ini hari boleh ditutup tanpa hitung uang lengkap (ditandai data tidak lengkap), dan selisih hitung uang masuk akun 7-102.')
 on conflict (kunci) do nothing;
 
 insert into keuangan.akun (kode, nama, kelompok, golongan, saldo_normal, sektor) values
   ('1-101','Kas dalem',                       'aset','kas','D',null),
   ('1-102','Kas brankas',                     'aset','kas','D',null),
   ('1-103','Bank (ATM)',                      'aset','kas','D',null),
+  ('1-104','Kas laci',                        'aset','kas','D',null),
   ('1-201','Shopee haj_parfum',               'aset','shopee','D',null),
   ('1-202','Shopee ab_wangi',                 'aset','shopee','D',null),
   ('1-203','Shopee maktabah.buq',             'aset','shopee','D',null),

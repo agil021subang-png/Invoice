@@ -45,6 +45,10 @@ select tes.gagal($$select keuangan.catat(gen_random_uuid(), '2026-12-01', 'pagi'
   '[{"akun":"1-101","debit":1},{"akun":"3-101","kredit":1}]')$$, 'Tanggal mulai pembukuan belum diisi');
 
 reset role;
+select tes.sama((select nilai #>> '{}' from keuangan.pengaturan where kunci = 'input_ulang_sampai'), '2026-12-31', 'bawaan masa input ulang 31 Desember 2026');
+select tes.sama((select count(*) from keuangan.akun where golongan = 'kas' and aktif)::int, 4, 'kas: dalem, brankas, ATM, laci');
+-- Uji di bawah dimulai di luar masa input ulang; masanya diatur lagi di bagian tutup khusus.
+update keuangan.pengaturan set nilai = 'null' where kunci = 'input_ulang_sampai';
 update keuangan.pengaturan set nilai = '"2026-12-01"' where kunci = 'tanggal_mulai';
 set role authenticated;
 
@@ -151,6 +155,7 @@ select tes.sama(keuangan.hitung_kas('20000000-0000-0000-0000-000000000001', '202
 -- selisih kecil di bawah ambang boleh tanpa keterangan
 select keuangan.hitung_kas(gen_random_uuid(), '2026-12-01', 'malam', '1-102', 5255000);
 select keuangan.hitung_kas(gen_random_uuid(), '2026-12-01', 'malam', '1-103', 65800000);
+select keuangan.hitung_kas(gen_random_uuid(), '2026-12-01', 'malam', '1-104', 0);
 select tes.gagal($$select keuangan.hitung_kas(gen_random_uuid(), '2026-12-01', 'malam', '1-401', 1)$$, 'bukan akun kas');
 
 -- catatan setelah hitung → wajib hitung ulang
@@ -226,9 +231,9 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select keuangan.tutup_khusus('2026-12-02', 'tidak_lengkap', 'Uang dalem & ATM tidak ada data');
 select tes.sama((select kelengkapan || '|' || array_to_string(akun_tak_dihitung, ',') || '|' || catatan_tutup
                    from keuangan.hari_buku where tanggal = '2026-12-02'),
-                'tidak_lengkap|1-101,1-103|Uang dalem & ATM tidak ada data', 'tanda data tidak lengkap & akun yang tidak dihitung');
+                'tidak_lengkap|1-101,1-103,1-104|Uang dalem & ATM tidak ada data', 'tanda data tidak lengkap & akun yang tidak dihitung');
 select keuangan.tutup_khusus('2026-12-03', 'tidak_lengkap', 'Belum dihitung');
-select tes.sama((select cardinality(akun_tak_dihitung) from keuangan.hari_buku where tanggal = '2026-12-03'), 3, 'semua akun kas tidak dihitung');
+select tes.sama((select cardinality(akun_tak_dihitung) from keuangan.hari_buku where tanggal = '2026-12-03'), 4, 'semua akun kas tidak dihitung');
 select keuangan.tutup_khusus('2026-12-04', 'libur', 'Opname');
 select tes.gagal($$select keuangan.catat(gen_random_uuid(), '2026-12-04', 'pagi', 'biaya', null,
   '[{"akun":"6-102","debit":1},{"akun":"1-101","kredit":1}]')$$, 'sudah ditutup');
