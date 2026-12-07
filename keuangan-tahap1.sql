@@ -1,0 +1,618 @@
+-- AB Wangi Keuangan — Tahap 1: bagan akun, jurnal berpasangan, buku kas harian,
+-- bon internal, hitung uang (rekonsiliasi kas), tutup harian, peran & RLS, jejak audit.
+-- Rujukan: dokumen Konsep PWA Keuangan revisi 4 (disimpan di luar repo karena repo publik).
+--
+-- Cara pasang (proyek Supabase yang sama dengan Tagihan):
+--   1. Supabase → SQL Editor → tempel seluruh file ini → Run. Aman dijalankan ulang.
+--   2. Supabase → Project Settings → API → Exposed schemas → tambahkan `keuangan`.
+--   3. Daftarkan pengguna (ganti email):
+--        insert into keuangan.pengguna (user_id, nama, peran)
+--        select id, 'Agil', 'admin' from auth.users where email = '...';
+--      Peran: admin | cadangan | kiai | kasir.
+--   4. Isi tanggal mulai pembukuan (tanggal saldo awal):
+--        update keuangan.pengaturan set nilai = '"2026-12-01"' where kunci = 'tanggal_mulai';
+--
+-- Aturan yang dijaga database (bukan cuma aplikasi):
+--   - Catatan hanya masuk lewat fungsi catat / hitung_kas / tutup_hari.
+--   - Jurnal wajib seimbang (debit = kredit) dan minimal 2 baris.
+--   - Jurnal, baris, hitung uang, dan log tidak bisa diubah/dihapus; salah → koreksi.
+--   - Hari yang sudah ditutup tidak menerima catatan baru.
+-- Nominal dalam rupiah bulat (bigint).
+
+create schema if not exists keuangan;
+
+-- ───────────────────────── Tabel ─────────────────────────
+
+create table if not exists keuangan.pengguna (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  nama    text not null,
+  peran   text not null check (peran in ('kasir','admin','cadangan','kiai')),
+  aktif   boolean not null default true
+);
+
+create table if not exists keuangan.pengaturan (
+  kunci text primary key,
+  nilai jsonb,
+  ket   text
+);
+
+create table if not exists keuangan.akun (
+  kode         text primary key,
+  nama         text not null,
+  kelompok     text not null check (kelompok in ('aset','kewajiban','ekuitas','pendapatan','hpp','beban','lain','distribusi')),
+  golongan     text not null,
+  saldo_normal char(1) not null check (saldo_normal in ('D','K')),
+  sektor       text check (sektor in ('parfum','altul','quran')),
+  aktif        boolean not null default true
+);
+
+-- Jenis catatan yang dipilih pengguna. debit/kredit = golongan akun yang boleh dipakai di sisi itu.
+create table if not exists keuangan.jenis (
+  kode   text primary key,
+  nama   text not null,
+  debit  text[] not null,
+  kredit text[] not null,
+  manual boolean not null default true   -- false = hanya dibuat sistem
+);
+
+create table if not exists keuangan.hari_buku (
+  tanggal      date primary key,
+  sumber_jual  text check (sumber_jual in ('manual','kasir')),
+  status       text not null default 'terbuka' check (status in ('terbuka','ditutup')),
+  ditutup_oleh uuid references auth.users(id),
+  ditutup_pada timestamptz
+);
+
+create table if not exists keuangan.jurnal (
+  id           uuid primary key,                       -- dibuat di HP, aman untuk kirim ulang
+  no           bigint generated always as identity unique,
+  tanggal      date not null references keuangan.hari_buku(tanggal),
+  sesi         text not null check (sesi in ('pagi','malam')),
+  jenis        text not null references keuangan.jenis(kode),
+  keterangan   text,
+  koreksi_dari uuid references keuangan.jurnal(id),
+  dibuat_oleh  uuid references auth.users(id) default auth.uid(),
+  dibuat_pada  timestamptz not null default now()
+);
+create index if not exists jurnal_tanggal on keuangan.jurnal (tanggal, sesi);
+
+create table if not exists keuangan.jurnal_baris (
+  id        bigint generated always as identity primary key,
+  jurnal_id uuid not null references keuangan.jurnal(id),
+  akun      text not null references keuangan.akun(kode),
+  debit     bigint not null default 0 check (debit  >= 0),
+  kredit    bigint not null default 0 check (kredit >= 0),
+  check ((debit > 0) <> (kredit > 0))
+);
+create index if not exists jurnal_baris_jurnal on keuangan.jurnal_baris (jurnal_id);
+create index if not exists jurnal_baris_akun   on keuangan.jurnal_baris (akun);
+
+-- Hitung uang fisik. Boleh dihitung ulang; yang berlaku hitungan terakhir.
+create table if not exists keuangan.rekonsiliasi_kas (
+  id             uuid primary key,
+  tanggal        date not null references keuangan.hari_buku(tanggal),
+  sesi           text not null check (sesi in ('pagi','malam')),
+  akun           text not null references keuangan.akun(kode),
+  saldo_buku     bigint not null,
+  fisik          bigint not null check (fisik >= 0),
+  selisih        bigint generated always as (fisik - saldo_buku) stored,
+  keterangan     text,
+  jurnal_selisih uuid references keuangan.jurnal(id),
+  dibuat_oleh    uuid references auth.users(id) default auth.uid(),
+  dibuat_pada    timestamptz not null default clock_timestamp()
+);
+create index if not exists rekon_hari on keuangan.rekonsiliasi_kas (tanggal, sesi, akun, dibuat_pada desc);
+
+create table if not exists keuangan.audit_log (
+  id         bigint generated always as identity primary key,
+  tabel      text not null,
+  aksi       text not null,
+  data_lama  jsonb,
+  data_baru  jsonb,
+  oleh       uuid default auth.uid(),
+  pada       timestamptz not null default now()
+);
+
+-- ───────────────────────── Data awal ─────────────────────────
+
+insert into keuangan.pengaturan (kunci, nilai, ket) values
+  ('tanggal_mulai',  'null',  'Tanggal saldo awal. Catatan sebelum tanggal ini ditolak.'),
+  ('ambang_selisih', '10000', 'Selisih hitung uang (lebih/kurang) sebesar ini ke atas wajib diberi keterangan.')
+on conflict (kunci) do nothing;
+
+insert into keuangan.akun (kode, nama, kelompok, golongan, saldo_normal, sektor) values
+  ('1-101','Kas dalem',                       'aset','kas','D',null),
+  ('1-102','Kas brankas',                     'aset','kas','D',null),
+  ('1-103','Bank (ATM)',                      'aset','kas','D',null),
+  ('1-201','Shopee haj_parfum',               'aset','shopee','D',null),
+  ('1-202','Shopee ab_wangi',                 'aset','shopee','D',null),
+  ('1-203','Shopee maktabah.buq',             'aset','shopee','D',null),
+  ('1-301','Piutang pelanggan',               'aset','piutang','D',null),
+  ('1-311','Bon dalem',                       'aset','bon','D',null),
+  ('1-312','Bon Albarokah Cellular',          'aset','bon','D',null),
+  ('1-313','Bon crew',                        'aset','bon','D',null),
+  ('1-314','Bon Ibu',                         'aset','bon','D',null),
+  ('1-315','Bon Bapak',                       'aset','bon','D',null),
+  ('1-316','Bon Athfal',                      'aset','bon','D',null),
+  ('1-317','Bon pondok putra',                'aset','bon','D',null),
+  ('1-318','Bon pondok putri',                'aset','bon','D',null),
+  ('1-319','Bon lain-lain',                   'aset','bon','D',null),
+  ('1-401','Persediaan Parfum',               'aset','persediaan','D','parfum'),
+  ('1-402','Persediaan Altul',                'aset','persediaan','D','altul'),
+  ('1-403','Persediaan Al-Qur''an',           'aset','persediaan','D','quran'),
+  ('1-501','Peralatan toko',                  'aset','aset_tetap','D',null),
+  ('1-502','Renovasi',                        'aset','aset_tetap','D',null),
+  ('1-509','Akumulasi penyusutan',            'aset','akum_susut','K',null),
+  ('1-601','Zakat dibayar di muka',           'aset','zakat_muka','D',null),
+  ('2-101','Hutang supplier',                 'kewajiban','hutang','K',null),
+  ('2-201','Hutang zakat',                    'kewajiban','hutang_zakat','K',null),
+  ('3-101','Modal Kiai',                      'ekuitas','modal','K',null),
+  ('3-201','Prive (setoran & hasil ndalem)',  'ekuitas','prive','D',null),
+  ('3-301','Laba ditahan',                    'ekuitas','laba_ditahan','K',null),
+  ('3-302','Laba tahun berjalan',             'ekuitas','laba_berjalan','K',null),
+  ('4-101','Penjualan Parfum ecer',           'pendapatan','penjualan','K','parfum'),
+  ('4-102','Penjualan Parfum grosir',         'pendapatan','penjualan','K','parfum'),
+  ('4-103','Penjualan Parfum Shopee',         'pendapatan','penjualan','K','parfum'),
+  ('4-111','Penjualan Altul ecer',            'pendapatan','penjualan','K','altul'),
+  ('4-112','Penjualan Altul grosir',          'pendapatan','penjualan','K','altul'),
+  ('4-113','Penjualan Altul Shopee',          'pendapatan','penjualan','K','altul'),
+  ('4-121','Penjualan Al-Qur''an ecer',       'pendapatan','penjualan','K','quran'),
+  ('4-122','Penjualan Al-Qur''an grosir',     'pendapatan','penjualan','K','quran'),
+  ('4-123','Penjualan Al-Qur''an Shopee',     'pendapatan','penjualan','K','quran'),
+  ('5-101','HPP Parfum',                      'hpp','hpp','D','parfum'),
+  ('5-102','HPP Altul',                       'hpp','hpp','D','altul'),
+  ('5-103','HPP Al-Qur''an',                  'hpp','hpp','D','quran'),
+  ('5-201','Barang rusak (BS)',               'hpp','bs','D',null),
+  ('5-301','Selisih opname',                  'hpp','selisih_opname','D',null),
+  ('6-101','Sewa / kost',                     'beban','beban','D',null),
+  ('6-102','Listrik',                         'beban','beban','D',null),
+  ('6-103','Transport & bensin',              'beban','beban','D',null),
+  ('6-104','Biaya bank (trx)',                'beban','beban','D',null),
+  ('6-105','Potongan Shopee',                 'beban','beban','D',null),
+  ('6-106','Gaji & THR crew',                 'beban','beban','D',null),
+  ('6-107','Mas Manhaj',                      'beban','beban','D',null),
+  ('6-108','Penyusutan',                      'beban','susut','D',null),
+  ('6-199','Beban lain-lain',                 'beban','beban','D',null),
+  ('7-101','Selisih kas',                     'lain','selisih_kas','D',null),
+  ('7-201','Penghapusan piutang',             'lain','hapus_piutang','D',null),
+  ('8-101','Zakat',                           'distribusi','zakat','D',null)
+on conflict (kode) do nothing;
+
+insert into keuangan.jenis (kode, nama, debit, kredit, manual) values
+  ('saldo_awal',     'Saldo awal',                  '{kas,shopee,piutang,bon,persediaan,aset_tetap,zakat_muka,prive}',
+                                                    '{modal,laba_ditahan,laba_berjalan,hutang,hutang_zakat,akum_susut}', true),
+  ('jual_manual',    'Penjualan (input manual)',    '{kas,shopee,piutang,bon}', '{penjualan}',       true),
+  ('belanja_barang', 'Belanja barang (tunai)',      '{persediaan}',             '{kas}',             true),
+  ('belanja_tempo',  'Belanja barang (tempo)',      '{persediaan}',             '{hutang}',          true),
+  ('bayar_hutang',   'Bayar hutang supplier',       '{hutang}',                 '{kas}',             true),
+  ('biaya',          'Biaya toko',                  '{beban}',                  '{kas,shopee}',      true),
+  ('prive',          'Setoran / hasil ndalem',      '{prive}',                  '{kas}',             true),
+  ('modal_masuk',    'Modal masuk dari Kiai',       '{kas}',                    '{modal}',           true),
+  ('zakat',          'Bayar zakat',                 '{zakat}',                  '{kas}',             true),
+  ('barang_modal',   'Beli barang modal',           '{aset_tetap}',             '{kas}',             true),
+  ('pindah_uang',    'Pindah uang',                 '{kas}',                    '{kas,shopee}',      true),
+  ('bon_keluar',     'Bon keluar',                  '{bon}',                    '{kas}',             true),
+  ('bon_bayar',      'Bayar bon',                   '{kas}',                    '{bon}',             true),
+  ('bayar_piutang',  'Pelanggan bayar piutang',     '{kas}',                    '{piutang}',         true),
+  ('barang_rusak',   'Barang rusak / BS',           '{bs}',                     '{persediaan}',      true),
+  ('selisih_kas',    'Selisih hitung uang',         '{kas,selisih_kas}',        '{kas,selisih_kas}', false),
+  ('koreksi',        'Koreksi',                     '{*}',                      '{*}',               true)
+on conflict (kode) do nothing;
+
+-- ───────────────────────── Fungsi bantu ─────────────────────────
+
+create or replace function keuangan.peran_saya() returns text
+language sql stable security definer set search_path = '' as $$
+  select peran from keuangan.pengguna where user_id = auth.uid() and aktif
+$$;
+
+create or replace function keuangan.wajib_admin() returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if coalesce(keuangan.peran_saya(), '') not in ('admin','cadangan') then
+    raise exception 'Tidak punya izin: hanya admin keuangan';
+  end if;
+end $$;
+
+-- Saldo akun sampai akhir sesi tertentu (pagi < malam), mengikuti saldo normalnya.
+create or replace function keuangan.saldo(p_akun text, p_tanggal date, p_sesi text default 'malam') returns bigint
+language sql stable security definer set search_path = '' as $$
+  select coalesce(sum(case a.saldo_normal when 'D' then b.debit - b.kredit else b.kredit - b.debit end), 0)::bigint
+  from keuangan.jurnal_baris b
+  join keuangan.jurnal j on j.id = b.jurnal_id
+  join keuangan.akun a   on a.kode = b.akun
+  where b.akun = p_akun
+    and (j.tanggal < p_tanggal or (j.tanggal = p_tanggal and (j.sesi = 'pagi' or p_sesi = 'malam')))
+$$;
+
+-- Tanggal harus di antara tanggal mulai dan hari ini (WIB); hari dibuat kalau belum ada.
+create or replace function keuangan.siapkan_hari(p_tanggal date) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_mulai date;
+begin
+  select (nilai #>> '{}')::date into v_mulai from keuangan.pengaturan where kunci = 'tanggal_mulai';
+  if v_mulai is null then
+    raise exception 'Tanggal mulai pembukuan belum diisi (pengaturan tanggal_mulai)';
+  end if;
+  if p_tanggal is null or p_tanggal < v_mulai then
+    raise exception 'Tanggal % sebelum tanggal mulai pembukuan %', p_tanggal, v_mulai;
+  end if;
+  if p_tanggal > (now() at time zone 'Asia/Jakarta')::date then
+    raise exception 'Tanggal % belum terjadi', p_tanggal;
+  end if;
+  insert into keuangan.hari_buku (tanggal) values (p_tanggal) on conflict do nothing;
+end $$;
+
+-- ───────────────────────── Fungsi utama (dipanggil aplikasi) ─────────────────────────
+
+-- Catat satu kejadian. p_baris = [{"akun":"1-101","debit":300000}, {"akun":"4-101","kredit":300000}]
+-- Kirim ulang dengan id & isi yang sama → {"status":"sudah_ada"}, tidak dobel.
+create or replace function keuangan.catat(
+  p_id uuid, p_tanggal date, p_sesi text, p_jenis text, p_keterangan text,
+  p_baris jsonb, p_koreksi_dari uuid default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_jenis keuangan.jenis;
+  v_ada   keuangan.jurnal;
+  v_akun  keuangan.akun;
+  v_b     jsonb;
+  v_d     bigint;
+  v_k     bigint;
+  v_no    bigint;
+  v_baru  jsonb;
+begin
+  perform keuangan.wajib_admin();
+
+  if p_id is null then raise exception 'id wajib diisi'; end if;
+  if p_baris is null or jsonb_typeof(p_baris) <> 'array' then raise exception 'baris harus berupa daftar'; end if;
+
+  select jsonb_agg(jsonb_build_object('akun', x->>'akun',
+                                      'debit',  coalesce((x->>'debit')::bigint, 0),
+                                      'kredit', coalesce((x->>'kredit')::bigint, 0))
+                   order by x->>'akun', coalesce((x->>'debit')::bigint, 0), coalesce((x->>'kredit')::bigint, 0))
+    into v_baru from jsonb_array_elements(p_baris) x;
+
+  -- Kirim ulang dari HP
+  select * into v_ada from keuangan.jurnal where id = p_id;
+  if found then
+    if v_ada.tanggal = p_tanggal and v_ada.sesi = p_sesi and v_ada.jenis = p_jenis
+       and v_baru = (select jsonb_agg(jsonb_build_object('akun', akun, 'debit', debit, 'kredit', kredit)
+                                      order by akun, debit, kredit)
+                     from keuangan.jurnal_baris where jurnal_id = p_id) then
+      return jsonb_build_object('id', p_id, 'no', v_ada.no, 'status', 'sudah_ada');
+    end if;
+    raise exception 'id % sudah dipakai catatan lain', p_id;
+  end if;
+
+  select * into v_jenis from keuangan.jenis where kode = p_jenis;
+  if not found then raise exception 'Jenis % tidak dikenal', p_jenis; end if;
+  if not v_jenis.manual then raise exception 'Jenis % hanya dibuat sistem', p_jenis; end if;
+
+  if p_jenis = 'koreksi' then
+    if p_koreksi_dari is null or coalesce(btrim(p_keterangan), '') = '' then
+      raise exception 'Koreksi wajib menunjuk catatan asal dan diberi alasan';
+    end if;
+    if not exists (select 1 from keuangan.jurnal where id = p_koreksi_dari) then
+      raise exception 'Catatan asal % tidak ada', p_koreksi_dari;
+    end if;
+  elsif p_koreksi_dari is not null then
+    raise exception 'koreksi_dari hanya untuk jenis koreksi';
+  end if;
+
+  perform keuangan.siapkan_hari(p_tanggal);
+
+  if p_jenis = 'saldo_awal' and p_tanggal <> (select (nilai #>> '{}')::date from keuangan.pengaturan where kunci = 'tanggal_mulai') then
+    raise exception 'Saldo awal hanya boleh di tanggal mulai pembukuan';
+  end if;
+
+  if p_jenis = 'jual_manual' then
+    update keuangan.hari_buku set sumber_jual = 'manual' where tanggal = p_tanggal and sumber_jual is null;
+    if (select sumber_jual from keuangan.hari_buku where tanggal = p_tanggal) <> 'manual' then
+      raise exception 'Jualan tanggal % sudah dari kasir; tidak bisa input manual', p_tanggal;
+    end if;
+  end if;
+
+  insert into keuangan.jurnal (id, tanggal, sesi, jenis, keterangan, koreksi_dari)
+  values (p_id, p_tanggal, p_sesi, p_jenis, nullif(btrim(p_keterangan), ''), p_koreksi_dari)
+  returning no into v_no;
+
+  for v_b in select * from jsonb_array_elements(v_baru) loop
+    select * into v_akun from keuangan.akun where kode = v_b->>'akun';
+    if not found or not v_akun.aktif then
+      raise exception 'Akun % tidak ada / tidak aktif', v_b->>'akun';
+    end if;
+    v_d := (v_b->>'debit')::bigint;
+    v_k := (v_b->>'kredit')::bigint;
+    if v_d > 0 and not ('*' = any(v_jenis.debit) or v_akun.golongan = any(v_jenis.debit)) then
+      raise exception '% tidak boleh di sisi debit untuk %', v_akun.nama, v_jenis.nama;
+    end if;
+    if v_k > 0 and not ('*' = any(v_jenis.kredit) or v_akun.golongan = any(v_jenis.kredit)) then
+      raise exception '% tidak boleh di sisi kredit untuk %', v_akun.nama, v_jenis.nama;
+    end if;
+    insert into keuangan.jurnal_baris (jurnal_id, akun, debit, kredit) values (p_id, v_akun.kode, v_d, v_k);
+  end loop;
+
+  -- Seimbang & minimal 2 baris dicek juga oleh trigger saat commit; dicek di sini supaya pesannya jelas.
+  select sum(debit), sum(kredit) into v_d, v_k from keuangan.jurnal_baris where jurnal_id = p_id;
+  if (select count(*) from keuangan.jurnal_baris where jurnal_id = p_id) < 2 then
+    raise exception 'Catatan minimal 2 baris (dari & ke)';
+  end if;
+  if v_d <> v_k then
+    raise exception 'Tidak seimbang: debit % ≠ kredit %', v_d, v_k;
+  end if;
+
+  return jsonb_build_object('id', p_id, 'no', v_no, 'status', 'baru');
+end $$;
+
+-- Hitung uang fisik satu akun kas. Selisih dibukukan ke akun Selisih kas supaya buku = fisik.
+create or replace function keuangan.hitung_kas(
+  p_id uuid, p_tanggal date, p_sesi text, p_akun text, p_fisik bigint, p_keterangan text default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_ada    keuangan.rekonsiliasi_kas;
+  v_buku   bigint;
+  v_sel    bigint;
+  v_ambang bigint;
+  v_jid    uuid;
+  v_nama   text;
+begin
+  perform keuangan.wajib_admin();
+
+  select * into v_ada from keuangan.rekonsiliasi_kas where id = p_id;
+  if found then
+    if v_ada.tanggal = p_tanggal and v_ada.sesi = p_sesi and v_ada.akun = p_akun and v_ada.fisik = p_fisik then
+      return jsonb_build_object('id', p_id, 'selisih', v_ada.selisih, 'status', 'sudah_ada');
+    end if;
+    raise exception 'id % sudah dipakai hitungan lain', p_id;
+  end if;
+
+  select nama into v_nama from keuangan.akun where kode = p_akun and golongan = 'kas' and aktif;
+  if not found then raise exception 'Akun % bukan akun kas', p_akun; end if;
+  if p_sesi not in ('pagi','malam') then raise exception 'Sesi harus pagi atau malam'; end if;
+  if p_fisik is null or p_fisik < 0 then raise exception 'Uang fisik tidak boleh kosong/minus'; end if;
+
+  perform keuangan.siapkan_hari(p_tanggal);
+  if (select status from keuangan.hari_buku where tanggal = p_tanggal) = 'ditutup' then
+    raise exception 'Tanggal % sudah ditutup', p_tanggal;
+  end if;
+
+  v_buku := keuangan.saldo(p_akun, p_tanggal, p_sesi);
+  v_sel  := p_fisik - v_buku;
+  select (nilai #>> '{}')::bigint into v_ambang from keuangan.pengaturan where kunci = 'ambang_selisih';
+
+  if abs(v_sel) >= coalesce(v_ambang, 0) and coalesce(btrim(p_keterangan), '') = '' then
+    raise exception 'Selisih % Rp% wajib diberi keterangan', v_nama, v_sel;
+  end if;
+
+  if v_sel <> 0 then
+    v_jid := gen_random_uuid();
+    insert into keuangan.jurnal (id, tanggal, sesi, jenis, keterangan)
+    values (v_jid, p_tanggal, p_sesi, 'selisih_kas',
+            'Selisih hitung ' || v_nama || coalesce(': ' || nullif(btrim(p_keterangan), ''), ''));
+    insert into keuangan.jurnal_baris (jurnal_id, akun, debit, kredit) values
+      (v_jid, p_akun,   greatest(v_sel, 0), greatest(-v_sel, 0)),
+      (v_jid, '7-101',  greatest(-v_sel, 0), greatest(v_sel, 0));
+  end if;
+
+  insert into keuangan.rekonsiliasi_kas (id, tanggal, sesi, akun, saldo_buku, fisik, keterangan, jurnal_selisih)
+  values (p_id, p_tanggal, p_sesi, p_akun, v_buku, p_fisik, nullif(btrim(p_keterangan), ''), v_jid);
+
+  return jsonb_build_object('id', p_id, 'saldo_buku', v_buku, 'fisik', p_fisik, 'selisih', v_sel, 'status', 'baru');
+end $$;
+
+-- Tutup hari. Syarat: hari-hari sebelumnya sudah ditutup, semua akun kas sudah dihitung
+-- sesi malam, dan tidak ada catatan baru setelah hitungan terakhir.
+create or replace function keuangan.tutup_hari(p_tanggal date) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_status text;
+  v_lalu   date;
+  v_akun   record;
+  v_fisik  bigint;
+begin
+  perform keuangan.wajib_admin();
+
+  select status into v_status from keuangan.hari_buku where tanggal = p_tanggal for update;
+  if not found then raise exception 'Belum ada catatan tanggal %', p_tanggal; end if;
+  if v_status = 'ditutup' then raise exception 'Tanggal % sudah ditutup', p_tanggal; end if;
+
+  select min(tanggal) into v_lalu from keuangan.hari_buku where status = 'terbuka' and tanggal < p_tanggal;
+  if v_lalu is not null then raise exception 'Tutup dulu tanggal %', v_lalu; end if;
+
+  for v_akun in select kode, nama from keuangan.akun where golongan = 'kas' and aktif order by kode loop
+    select fisik into v_fisik from keuangan.rekonsiliasi_kas
+     where tanggal = p_tanggal and sesi = 'malam' and akun = v_akun.kode
+     order by dibuat_pada desc limit 1;
+    if not found then
+      raise exception 'Hitung uang malam % belum diisi', v_akun.nama;
+    end if;
+    if keuangan.saldo(v_akun.kode, p_tanggal, 'malam') <> v_fisik then
+      raise exception 'Ada catatan % setelah hitung uang; hitung ulang', v_akun.nama;
+    end if;
+  end loop;
+
+  update keuangan.hari_buku
+     set status = 'ditutup', ditutup_oleh = auth.uid(), ditutup_pada = now()
+   where tanggal = p_tanggal;
+
+  return jsonb_build_object('tanggal', p_tanggal, 'status', 'ditutup');
+end $$;
+
+-- Saldo semua akun sampai akhir sesi tertentu (untuk layar hitung uang & buku harian).
+create or replace function keuangan.saldo_per(p_tanggal date, p_sesi text default 'malam')
+returns table (kode text, saldo bigint)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  if coalesce(keuangan.peran_saya(), '') not in ('admin','cadangan','kiai') then
+    raise exception 'Tidak punya izin';
+  end if;
+  return query
+    select a.kode,
+           coalesce(sum(case a.saldo_normal when 'D' then x.debit - x.kredit else x.kredit - x.debit end), 0)::bigint
+    from keuangan.akun a
+    left join (select b.akun, b.debit, b.kredit
+                 from keuangan.jurnal_baris b
+                 join keuangan.jurnal j on j.id = b.jurnal_id
+                where j.tanggal < p_tanggal
+                   or (j.tanggal = p_tanggal and (j.sesi = 'pagi' or p_sesi = 'malam'))) x
+           on x.akun = a.kode
+    group by a.kode
+    order by a.kode;
+end $$;
+
+-- ───────────────────────── Trigger penjaga ─────────────────────────
+
+create or replace function keuangan.tolak_ubah() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  raise exception 'Data % tidak bisa diubah/dihapus. Pakai koreksi.', tg_table_name;
+end $$;
+
+drop trigger if exists tolak_ubah on keuangan.jurnal;
+create trigger tolak_ubah before update or delete on keuangan.jurnal
+  for each row execute function keuangan.tolak_ubah();
+drop trigger if exists tolak_ubah on keuangan.jurnal_baris;
+create trigger tolak_ubah before update or delete on keuangan.jurnal_baris
+  for each row execute function keuangan.tolak_ubah();
+drop trigger if exists tolak_ubah on keuangan.rekonsiliasi_kas;
+create trigger tolak_ubah before update or delete on keuangan.rekonsiliasi_kas
+  for each row execute function keuangan.tolak_ubah();
+drop trigger if exists tolak_ubah on keuangan.audit_log;
+create trigger tolak_ubah before update or delete on keuangan.audit_log
+  for each row execute function keuangan.tolak_ubah();
+
+-- Jurnal baru hanya ke hari yang masih terbuka.
+create or replace function keuangan.jaga_jurnal() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if (select status from keuangan.hari_buku where tanggal = new.tanggal) <> 'terbuka' then
+    raise exception 'Tanggal % sudah ditutup; pakai koreksi di hari berjalan', new.tanggal;
+  end if;
+  return new;
+end $$;
+drop trigger if exists jaga_jurnal on keuangan.jurnal;
+create trigger jaga_jurnal before insert on keuangan.jurnal
+  for each row execute function keuangan.jaga_jurnal();
+
+-- Baris hanya boleh ditambahkan ke jurnal yang dibuat di transaksi yang sama.
+create or replace function keuangan.jaga_baris() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if not exists (select 1 from keuangan.jurnal
+                  where id = new.jurnal_id and dibuat_pada = now()) then   -- now() = waktu mulai transaksi
+    raise exception 'Jurnal % sudah tersimpan; baris tidak bisa ditambah. Pakai koreksi.', new.jurnal_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists jaga_baris on keuangan.jurnal_baris;
+create trigger jaga_baris before insert on keuangan.jurnal_baris
+  for each row execute function keuangan.jaga_baris();
+
+-- Saat commit: tiap jurnal minimal 2 baris dan seimbang.
+create or replace function keuangan.cek_seimbang() returns trigger
+language plpgsql set search_path = '' as $$
+declare v_id uuid; v_d bigint; v_k bigint; v_n int;
+begin
+  if tg_table_name = 'jurnal' then v_id := new.id; else v_id := new.jurnal_id; end if;
+  select coalesce(sum(debit), 0), coalesce(sum(kredit), 0), count(*) into v_d, v_k, v_n
+    from keuangan.jurnal_baris where jurnal_id = v_id;
+  if v_n < 2 then raise exception 'Jurnal % minimal 2 baris', v_id; end if;
+  if v_d <> v_k then raise exception 'Jurnal % tidak seimbang: debit % ≠ kredit %', v_id, v_d, v_k; end if;
+  return null;
+end $$;
+drop trigger if exists cek_seimbang on keuangan.jurnal;
+create constraint trigger cek_seimbang after insert on keuangan.jurnal
+  deferrable initially deferred for each row execute function keuangan.cek_seimbang();
+drop trigger if exists cek_seimbang on keuangan.jurnal_baris;
+create constraint trigger cek_seimbang after insert on keuangan.jurnal_baris
+  deferrable initially deferred for each row execute function keuangan.cek_seimbang();
+
+-- Hari yang ditutup tidak bisa dibuka lagi; sumber jualan tidak bisa diganti.
+create or replace function keuangan.jaga_hari() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' then raise exception 'Hari buku tidak bisa dihapus'; end if;
+  if old.status = 'ditutup' then raise exception 'Tanggal % sudah ditutup', old.tanggal; end if;
+  if old.sumber_jual is not null and new.sumber_jual is distinct from old.sumber_jual then
+    raise exception 'Sumber jualan tanggal % sudah %', old.tanggal, old.sumber_jual;
+  end if;
+  return new;
+end $$;
+drop trigger if exists jaga_hari on keuangan.hari_buku;
+create trigger jaga_hari before update or delete on keuangan.hari_buku
+  for each row execute function keuangan.jaga_hari();
+
+-- Jejak audit untuk tabel yang boleh berubah.
+create or replace function keuangan.catat_audit() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into keuangan.audit_log (tabel, aksi, data_lama, data_baru)
+  values (tg_table_name, tg_op,
+          case when tg_op <> 'INSERT' then to_jsonb(old) end,
+          case when tg_op <> 'DELETE' then to_jsonb(new) end);
+  return null;
+end $$;
+do $$
+declare t text;
+begin
+  foreach t in array array['pengguna','pengaturan','akun','jenis','hari_buku'] loop
+    execute format('drop trigger if exists audit on keuangan.%I', t);
+    execute format('create trigger audit after insert or update or delete on keuangan.%I
+                    for each row execute function keuangan.catat_audit()', t);
+  end loop;
+end $$;
+
+-- ───────────────────────── Tampilan untuk aplikasi ─────────────────────────
+
+create or replace view keuangan.v_saldo_akun with (security_invoker = true) as
+select a.kode, a.nama, a.kelompok, a.golongan, a.sektor,
+       coalesce(sum(case a.saldo_normal when 'D' then b.debit - b.kredit else b.kredit - b.debit end), 0)::bigint as saldo
+from keuangan.akun a
+left join keuangan.jurnal_baris b on b.akun = a.kode
+group by a.kode;
+
+create or replace view keuangan.v_buku_harian with (security_invoker = true) as
+select j.tanggal, j.sesi, j.no, j.id as jurnal_id, j.jenis, js.nama as jenis_nama, j.keterangan,
+       j.koreksi_dari, b.akun, a.nama as akun_nama, b.debit, b.kredit, j.dibuat_oleh, j.dibuat_pada
+from keuangan.jurnal j
+join keuangan.jenis js        on js.kode = j.jenis
+join keuangan.jurnal_baris b  on b.jurnal_id = j.id
+join keuangan.akun a          on a.kode = b.akun;
+
+-- Kontrol: total debit seluruh buku harus sama dengan total kredit (selisih harus 0).
+create or replace view keuangan.v_cek_buku with (security_invoker = true) as
+select coalesce(sum(debit), 0)::bigint as total_debit,
+       coalesce(sum(kredit), 0)::bigint as total_kredit,
+       coalesce(sum(debit) - sum(kredit), 0)::bigint as selisih
+from keuangan.jurnal_baris;
+
+-- ───────────────────────── Hak akses (RLS) ─────────────────────────
+
+do $$
+declare t text;
+begin
+  foreach t in array array['pengguna','pengaturan','akun','jenis','hari_buku','jurnal','jurnal_baris','rekonsiliasi_kas','audit_log'] loop
+    execute format('alter table keuangan.%I enable row level security', t);
+    execute format('drop policy if exists baca on keuangan.%I', t);
+    if t = 'pengguna' then
+      execute 'create policy baca on keuangan.pengguna for select to authenticated
+               using (user_id = auth.uid() or keuangan.peran_saya() in (''admin'',''cadangan'',''kiai''))';
+    else
+      execute format('create policy baca on keuangan.%I for select to authenticated
+                      using (keuangan.peran_saya() in (''admin'',''cadangan'',''kiai''))', t);
+    end if;
+  end loop;
+end $$;
+
+revoke all on all tables    in schema keuangan from public, anon, authenticated;
+revoke all on all functions in schema keuangan from public, anon, authenticated;
+grant usage  on schema keuangan to authenticated;
+grant select on all tables in schema keuangan to authenticated;   -- isi disaring RLS
+grant execute on function keuangan.peran_saya()                                         to authenticated;
+grant execute on function keuangan.catat(uuid, date, text, text, text, jsonb, uuid)      to authenticated;
+grant execute on function keuangan.hitung_kas(uuid, date, text, text, bigint, text)     to authenticated;
+grant execute on function keuangan.tutup_hari(date)                                     to authenticated;
+grant execute on function keuangan.saldo_per(date, text)                               to authenticated;
