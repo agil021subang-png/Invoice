@@ -267,6 +267,12 @@ select tes.sama((select nilai::text from keuangan.pengaturan where kunci = 'marg
 reset role;
 select tes.sama((select count(*) from keuangan.audit_log where tabel = 'pengaturan' and data_baru->>'kunci' = 'margin_perkiraan')::int, 1, 'perubahan margin tercatat di audit');
 
+-- Bayar zakat boleh melunasi hutang zakat
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tes.sama((select debit from keuangan.jenis where kode = 'zakat'), '{zakat,hutang_zakat}'::text[], 'zakat boleh melunasi hutang zakat');
+reset role;
+
 -- ── Kontrol akhir ──
 select tes.sama((select selisih from keuangan.v_cek_buku), 0::bigint, 'buku seimbang');
 select tes.sama((select count(*) from keuangan.audit_log where tabel = 'hari_buku' and aksi = 'UPDATE')::int > 0, true, 'audit tutup hari');

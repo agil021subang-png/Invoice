@@ -116,7 +116,8 @@ async function tungguTeks(page, sel, isi) {
   await page.click('#ovDet [data-close]');
   await page.locator('#hList [data-j]', { hasText: 'Penjualan' }).click();
   await page.waitForSelector('#dtKor:not([hidden])');
-  ok((await teks(page, '#dtKorTgl')).includes('Senin, 7 Desember 2026'), 'koreksi hari tertutup diberi tanggal hari ini');
+  const hariIni = await page.evaluate(() => tglPanjang(today()));
+  ok((await teks(page, '#dtKorTgl')).includes(hariIni), 'koreksi hari tertutup diberi tanggal hari ini (' + hariIni + ')');
   await page.fill('#dtAlasan', 'Salah sektor'); await page.click('#dtKorBtn'); await page.click('#dtKorBtn');
   await tungguTeks(page, '#toast', 'Koreksi dibuat');
   await page.waitForFunction(() => !document.querySelector('#netTxt').innerText.includes('belum terkirim'), null, { timeout: 8000 });

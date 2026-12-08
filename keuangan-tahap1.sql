@@ -208,6 +208,8 @@ insert into keuangan.jenis (kode, nama, debit, kredit, manual) values
   ('selisih_kas',    'Selisih hitung uang',         '{kas,selisih_kas}',        '{kas,selisih_kas}', false),
   ('koreksi',        'Koreksi',                     '{*}',                      '{*}',               true)
 on conflict (kode) do nothing;
+-- Bayar zakat boleh melunasi Hutang zakat (zakat SHU yang sudah dicadangkan di neraca saldo awal).
+update keuangan.jenis set debit = '{zakat,hutang_zakat}' where kode = 'zakat' and debit <> '{zakat,hutang_zakat}';
 
 -- ───────────────────────── Fungsi bantu ─────────────────────────
 

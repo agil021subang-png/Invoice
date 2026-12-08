@@ -286,7 +286,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:1
 
 <script>
 'use strict';
-const APP_VER='kas-1.3';
+const APP_VER='kas-1.4';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -724,7 +724,7 @@ function hitungRekap(R){
       note:'Perkiraan = jualan × margin SHU terakhir (atur di tab Atur). Bukan hasil opname: kalau margin tahun ini turun, angka ini tidak akan menunjukkannya.'})}
   const by=ak.filter(a=>a.kelompok==='beban').map(a=>[a.nama,net(x=>x.kode===a.kode,'D')]).filter(r=>r[1]);
   out.push({j:'Biaya toko',b:by,t:by.reduce((s,r)=>s+r[1],0)});
-  out.push({j:'Uang keluar & masuk lainnya',b:[['Setoran / hasil ndalem (prive)',net(x=>gol(x.kode)==='prive','D')],['Zakat dibayar',net(x=>gol(x.kode)==='zakat','D')],
+  out.push({j:'Uang keluar & masuk lainnya',b:[['Setoran / hasil ndalem (prive)',net(x=>gol(x.kode)==='prive','D')],['Zakat dibayar (termasuk pelunasan hutang zakat)',net(x=>gol(x.kode)==='zakat','D')+sum(x=>gol(x.kode)==='hutang_zakat'&&x.jenis==='zakat').d],
     ['Barang modal dibeli',net(x=>gol(x.kode)==='aset_tetap','D')],['Bayar hutang supplier',net(x=>gol(x.kode)==='hutang'&&x.jenis!=='belanja_tempo','D')],
     ['Belanja tempo (hutang baru)',sum(x=>gol(x.kode)==='hutang'&&x.jenis==='belanja_tempo').k],['Modal masuk dari Kiai',net(x=>gol(x.kode)==='modal','K')],
     ['Barang rusak (BS)',net(x=>gol(x.kode)==='bs','D')]]});
