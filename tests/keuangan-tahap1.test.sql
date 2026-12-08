@@ -45,7 +45,7 @@ select tes.gagal($$select keuangan.catat(gen_random_uuid(), '2026-12-01', 'pagi'
   '[{"akun":"1-101","debit":1},{"akun":"3-101","kredit":1}]')$$, 'Tanggal mulai pembukuan belum diisi');
 
 reset role;
-select tes.sama((select nilai #>> '{}' from keuangan.pengaturan where kunci = 'input_ulang_sampai'), '2026-12-31', 'bawaan masa input ulang 31 Desember 2026');
+select tes.sama((select nilai #>> '{}' from keuangan.pengaturan where kunci = 'input_ulang_sampai'), null::text, 'bawaan masa input ulang kosong');
 select tes.sama((select count(*) from keuangan.akun where golongan = 'kas' and aktif)::int, 4, 'kas: dalem, brankas, ATM, laci');
 -- Uji di bawah dimulai di luar masa input ulang; masanya diatur lagi di bagian tutup khusus.
 update keuangan.pengaturan set nilai = 'null' where kunci = 'input_ulang_sampai';
@@ -266,6 +266,12 @@ select keuangan.atur_margin(25.5, 30, null);
 select tes.sama((select nilai::text from keuangan.pengaturan where kunci = 'margin_perkiraan'), '{"altul": 30, "quran": null, "parfum": 25.5}', 'margin tersimpan');
 reset role;
 select tes.sama((select count(*) from keuangan.audit_log where tabel = 'pengaturan' and data_baru->>'kunci' = 'margin_perkiraan')::int, 1, 'perubahan margin tercatat di audit');
+
+-- Bayar zakat boleh melunasi hutang zakat
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tes.sama((select debit from keuangan.jenis where kode = 'zakat'), '{zakat,hutang_zakat}'::text[], 'zakat boleh melunasi hutang zakat');
+reset role;
 
 -- ── Kontrol akhir ──
 select tes.sama((select selisih from keuangan.v_cek_buku), 0::bigint, 'buku seimbang');

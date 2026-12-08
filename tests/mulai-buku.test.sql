@@ -1,0 +1,80 @@
+-- Uji saldo awal satu layar (keuangan.mulai_buku) & tambah_bon di database kosong.
+\set ON_ERROR_STOP on
+set client_min_messages = warning;
+
+create schema tes;
+create function tes.gagal(p_sql text, p_pola text) returns void language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+    set constraints all immediate;
+  exception when others then
+    if position(p_pola in sqlerrm) = 0 then
+      raise exception 'SALAH PESAN. Diharapkan "%", dapat "%"', p_pola, sqlerrm;
+    end if;
+    raise notice 'ok gagal: %', sqlerrm;
+    return;
+  end;
+  raise exception 'SEHARUSNYA GAGAL: %', p_sql;
+end $$;
+create function tes.sama(p_dapat anyelement, p_harap anyelement, p_ket text) returns void language plpgsql as $$
+begin
+  if p_dapat is distinct from p_harap then
+    raise exception 'GAGAL %: dapat %, diharapkan %', p_ket, p_dapat, p_harap;
+  end if;
+end $$;
+grant usage on schema tes to authenticated;
+grant execute on all functions in schema tes to authenticated;
+
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-00000000000a', 'admin@contoh'),
+  ('00000000-0000-0000-0000-00000000000d', 'cadangan@contoh');
+insert into keuangan.pengguna (user_id, nama, peran) values
+  ('00000000-0000-0000-0000-00000000000a', 'Admin', 'admin'),
+  ('00000000-0000-0000-0000-00000000000d', 'Cadangan', 'cadangan');
+-- Sisa pengaturan lama (mis. tanggal mulai & masa input ulang dari rencana impor) ditimpa.
+update keuangan.pengaturan set nilai = '"2026-10-20"' where kunci = 'tanggal_mulai';
+update keuangan.pengaturan set nilai = '"2026-12-31"' where kunci = 'input_ulang_sampai';
+
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+select tes.gagal($$select keuangan.mulai_buku(gen_random_uuid(), '{"1-102":1}', '[]')$$, 'hanya diisi admin utama');
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tes.gagal($$select keuangan.mulai_buku(gen_random_uuid(), '{}', '[]')$$, 'Isi minimal satu saldo');
+select tes.gagal($$select keuangan.mulai_buku(gen_random_uuid(), '{"4-101":5}', '[]')$$, 'bukan akun kas');
+select tes.gagal($$select keuangan.mulai_buku(gen_random_uuid(), '{"1-102":-5}', '[]')$$, 'tidak boleh minus');
+select tes.gagal($$select keuangan.mulai_buku(gen_random_uuid(), '{"1-102":5}', '[{"nama":"  "  ,"nilai":1}]')$$, 'Nama bon wajib');
+select tes.gagal($$select keuangan.mulai_buku(gen_random_uuid(), '{"1-102":5}', '[{"akun":"1-314","nilai":1},{"nama":"ibu","nilai":2}]')$$, 'diisi dua kali');
+select tes.sama((select count(*) from keuangan.akun where golongan = 'bon')::int, 9, 'gagal → tidak ada akun bon baru');
+
+select tes.sama(keuangan.mulai_buku('20000000-0000-0000-0000-000000000001',
+  '{"1-101":500000,"1-102":10000000,"1-103":70000000,"1-104":0}',
+  '[{"akun":"1-314","nilai":2000000},{"nama":"Pak Ujang","nilai":300000},{"nama":"Bon  Mang   Dedi","nilai":0}]')->>'modal',
+  '82800000', 'modal = jumlah kas + bon');
+select tes.sama(keuangan.mulai_buku('20000000-0000-0000-0000-000000000001', '{"1-102":1}', '[]')->>'status', 'sudah_ada', 'kirim ulang tidak dobel');
+select tes.gagal($$select keuangan.mulai_buku(gen_random_uuid(), '{"1-102":1}', '[]')$$, 'sudah pernah diisi');
+
+select tes.sama((select nilai #>> '{}' from keuangan.pengaturan where kunci = 'tanggal_mulai'),
+  ((now() at time zone 'Asia/Jakarta')::date)::text, 'tanggal mulai = hari ini');
+select tes.sama((select nilai #>> '{}' from keuangan.pengaturan where kunci = 'input_ulang_sampai'), null::text, 'masa input ulang dimatikan');
+select tes.sama((select kode from keuangan.akun where nama = 'Bon Pak Ujang'), '1-320', 'orang baru dapat akun bon 1-320');
+select tes.sama((select count(*) from keuangan.akun where nama ilike '%dedi%')::int, 0, 'bon bernilai 0 tidak membuat akun');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '1-320'), 300000::bigint, 'saldo bon Pak Ujang');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '3-101'), 82800000::bigint, 'modal Kiai');
+select tes.sama((select count(*) from keuangan.jurnal_baris)::int, 6, 'kas nol tidak ikut dicatat');
+
+-- tambah_bon: nama sama → akun lama; cadangan boleh; nomor berikutnya 1-321
+select tes.sama(keuangan.tambah_bon('pak ujang'), '1-320', 'nama sama (huruf beda) → akun sama');
+select tes.sama(keuangan.tambah_bon('Bon Ibu'), '1-314', 'akun bawaan dipakai');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+select tes.sama(keuangan.tambah_bon('Mang Dedi'), '1-321', 'cadangan bisa tambah orang bon');
+
+-- Harian setelah mulai: jualan per sektor ke brankas + ATM dalam satu catatan
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'malam', 'jual_manual', null,
+  '[{"akun":"4-101","kredit":1000000},{"akun":"4-112","kredit":500000},{"akun":"1-102","debit":1200000},{"akun":"1-103","debit":300000}]');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '1-102'), 11200000::bigint, 'brankas + jualan tunai');
+reset role;
+select tes.sama((select selisih from keuangan.v_cek_buku), 0::bigint, 'buku seimbang');
+\echo 'SEMUA UJI MULAI BUKU LULUS'
