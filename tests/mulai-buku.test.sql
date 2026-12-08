@@ -81,6 +81,14 @@ select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::da
 select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '1-321'), 250000::bigint, 'bon lama Mang Dedi');
 select tes.gagal($$select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'bon_awal', null,
   '[{"akun":"1-102","debit":1},{"akun":"3-101","kredit":1}]')$$, 'tidak boleh di sisi debit');
+-- Pisah bon: sebagian bon Mang Dedi dipindah ke orang lain, uang & modal tidak berubah
+select keuangan.tambah_bon('Kak Hiba');
+select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'pindah_bon', 'pisah bon',
+  format('[{"akun":"%s","debit":90000},{"akun":"1-321","kredit":90000}]', (select kode from keuangan.akun where nama = 'Bon Kak Hiba'))::jsonb);
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '1-321'), 160000::bigint, 'pisah bon: Mang Dedi berkurang');
+select tes.sama((select s.saldo from keuangan.v_saldo_akun s join keuangan.akun a using (kode) where a.nama = 'Bon Kak Hiba'), 90000::bigint, 'pisah bon: Kak Hiba bertambah');
+select tes.gagal($$select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'pindah_bon', null,
+  '[{"akun":"1-321","debit":1},{"akun":"1-102","kredit":1}]')$$, 'tidak boleh di sisi kredit');
 -- Ringkasan harian untuk grafik
 select tes.sama((select parfum from keuangan.ringkasan_harian((now() at time zone 'Asia/Jakarta')::date, (now() at time zone 'Asia/Jakarta')::date)), 1000000::bigint, 'ringkasan: jualan parfum');
 select tes.sama((select altul from keuangan.ringkasan_harian((now() at time zone 'Asia/Jakarta')::date, (now() at time zone 'Asia/Jakarta')::date)), 500000::bigint, 'ringkasan: jualan altul');

@@ -207,7 +207,8 @@ insert into keuangan.jenis (kode, nama, debit, kredit, manual) values
   ('barang_rusak',   'Barang rusak / BS',           '{bs}',                     '{persediaan}',      true),
   ('selisih_kas',    'Selisih hitung uang',         '{kas,selisih_kas}',        '{kas,selisih_kas}', false),
   ('koreksi',        'Koreksi',                     '{*}',                      '{*}',               true),
-  ('bon_awal',       'Bon lama (belum tercatat)',   '{bon}',                    '{modal}',           true)
+  ('bon_awal',       'Bon lama (belum tercatat)',   '{bon}',                    '{modal}',           true),
+  ('pindah_bon',     'Pisah / pindah bon',          '{bon}',                    '{bon}',             true)
 on conflict (kode) do nothing;
 -- Bayar zakat boleh melunasi Hutang zakat (zakat SHU yang sudah dicadangkan di neraca saldo awal).
 update keuangan.jenis set debit = '{zakat,hutang_zakat}' where kode = 'zakat' and debit <> '{zakat,hutang_zakat}';
