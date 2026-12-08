@@ -89,6 +89,25 @@ select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '1-321'), 
 select tes.sama((select s.saldo from keuangan.v_saldo_akun s join keuangan.akun a using (kode) where a.nama = 'Bon Kak Hiba'), 90000::bigint, 'pisah bon: Kak Hiba bertambah');
 select tes.gagal($$select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'pindah_bon', null,
   '[{"akun":"1-321","debit":1},{"akun":"1-102","kredit":1}]')$$, 'tidak boleh di sisi kredit');
+-- Tagihan: supplier & pelanggan, masing-masing satu akun
+select tes.sama(keuangan.tambah_pihak('hutang', 'Parfex'), '2-102', 'supplier pertama 2-102');
+select tes.sama(keuangan.tambah_pihak('hutang', 'hutang  parfex'), '2-102', 'nama supplier sama → akun lama');
+select tes.sama(keuangan.tambah_pihak('piutang', 'Kia Parfum'), '1-701', 'pelanggan pertama 1-701');
+select tes.gagal($$select keuangan.tambah_pihak('bon', 'X')$$, 'harus hutang atau piutang');
+select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'hutang_awal', 'dari Tagihan',
+  '[{"akun":"3-101","debit":2000000},{"akun":"2-102","kredit":2000000}]');
+select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'piutang_awal', 'dari Tagihan',
+  '[{"akun":"1-701","debit":700000},{"akun":"3-101","kredit":700000}]');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '2-102'), 2000000::bigint, 'hutang lama Parfex');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '1-701'), 700000::bigint, 'piutang lama Kia Parfum');
+select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'bayar_hutang', null,
+  '[{"akun":"2-102","debit":500000},{"akun":"1-103","kredit":500000}]');
+select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'jual_tempo', 'nota 12',
+  '[{"akun":"1-701","debit":300000},{"akun":"4-122","kredit":300000}]');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '2-102'), 1500000::bigint, 'bayar hutang mengurangi hutang Parfex');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '1-701'), 1000000::bigint, 'jualan tempo menambah piutang');
+select tes.gagal($$select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'hutang_awal', null,
+  '[{"akun":"1-102","debit":1},{"akun":"2-102","kredit":1}]')$$, 'tidak boleh di sisi debit');
 -- Ringkasan harian untuk grafik
 select tes.sama((select parfum from keuangan.ringkasan_harian((now() at time zone 'Asia/Jakarta')::date, (now() at time zone 'Asia/Jakarta')::date)), 1000000::bigint, 'ringkasan: jualan parfum');
 select tes.sama((select altul from keuangan.ringkasan_harian((now() at time zone 'Asia/Jakarta')::date, (now() at time zone 'Asia/Jakarta')::date)), 500000::bigint, 'ringkasan: jualan altul');

@@ -139,6 +139,31 @@ async function tungguTeks(page, sel, isi) {
   const csv0 = require('fs').readFileSync(await dl0.path(), 'utf8');
   ok(dl0.suggestedFilename() === 'riwayat-bon-kak-titi.csv' && csv0.includes('Pisah / pindah bon;Pisah bon dari Bon Ibu;200000;0'), 'unduh riwayat per bon (Kak Titi) ke Excel');
   await page.click('#ovRiw [data-close]');
+
+  // Hutang supplier & piutang pelanggan (gabungan app Tagihan) di tab Bon
+  await page.click('#bonSeg [data-v=hutang]');
+  await tungguTeks(page, '#bonIsi', 'Total hutang ke supplier');
+  ok((await teks(page, '#bPihakBaru')) === '+ Supplier baru' && !(await page.locator('#bBonLama').isVisible()), 'pilihan Hutang: tombol supplier baru, tanpa tombol bon lama');
+  await page.click('#bPihakBaru'); await page.fill('#bbNama', 'Parfex'); await page.click('#bbSave');
+  await tungguTeks(page, '#toast', 'Hutang Parfex ditambahkan'); await tungguTeks(page, '#bonIsi', 'Hutang Parfex');
+  await page.click('#bonIsi [data-a]:has-text("Hutang Parfex")'); await page.waitForSelector('#ovRiw.on');
+  ok((await teks(page, '#rwActs')).includes('Belanja tempo') && (await teks(page, '#rwActs')).includes('Bayar hutang'), 'riwayat supplier: tombol belanja tempo & bayar hutang');
+  await page.click('#rwActs [data-p=belanja_tempo]'); await page.waitForSelector('#ovCatat.on');
+  ok((await page.inputValue('#cK')) !== '' && (await page.locator('#cK option:checked').innerText()) === 'Hutang Parfex', 'belanja tempo: supplier sudah terpilih');
+  await page.selectOption('#cD', { label: 'Persediaan Parfum' });
+  await page.fill('#cN', '2000000'); await page.dispatchEvent('#cN', 'input'); await page.fill('#cKet', 'SMG.066879');
+  await page.click('#cSave');
+  await page.waitForFunction(() => !document.querySelector('#ovCatat.on'));
+  await page.click('nav [data-t=bon]'); await page.click('#bonSeg [data-v=hutang]');
+  await tungguTeks(page, '#bonIsi', 'Rp2.000.000');
+  ok(/Hutang Parfex\s+Rp2\.000\.000/.test(await teks(page, '#bonIsi')), 'hutang Parfex Rp2.000.000 setelah belanja tempo');
+  await page.click('#bonSeg [data-v=piutang]'); await tungguTeks(page, '#bonIsi', 'Total piutang pelanggan');
+  await page.click('#bPihakBaru'); ok((await teks(page, '#bbJudul')) === 'Pelanggan baru', 'pilihan Piutang: tambah pelanggan');
+  await page.fill('#bbNama', 'Kia Parfum'); await page.press('#bbNama', 'Enter');
+  await tungguTeks(page, '#bonIsi', 'Piutang Kia Parfum');
+  await page.click('#bonIsi [data-a]:has-text("Piutang Kia Parfum")'); await page.waitForSelector('#ovRiw.on');
+  ok((await teks(page, '#rwActs')).includes('Jualan tempo') && (await teks(page, '#rwActs')).includes('Pelanggan bayar'), 'riwayat pelanggan: tombol jualan tempo & pelanggan bayar');
+  await page.click('#ovRiw [data-close]'); await page.click('#bonSeg [data-v=bon]');
   await page.click('nav [data-t=hari]');
   await tungguTeks(page, '#hKas .big', 'Rp81.750.000');
   ok(true, 'bon lama tidak mengubah uang kas');
