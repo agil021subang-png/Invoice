@@ -143,6 +143,10 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
 .tbl td{padding:9px 2px;border-bottom:1px solid rgba(32,32,32,.08);vertical-align:top}
 .tbl td.n{text-align:right;white-space:nowrap;font-weight:500}
 .tbl tr.tot td{font-weight:600;border-bottom:0}
+[data-rf]{cursor:pointer}.tbl tr[data-rf] td.n::after,.st[data-rf] .l::after,.sec [data-rf]::after{content:' ›';color:var(--mute);font-weight:400}
+.leg [data-rf]{cursor:pointer;text-decoration:underline dotted var(--mute);text-underline-offset:3px}
+.rcTgl{font-size:12px;color:var(--mute);margin:14px 2px 2px;font-weight:600}
+.it .sal{font-size:11px;color:var(--mute);font-weight:400;margin-top:2px}
 .sheet .card,.sheet .tbl{background:var(--white)}
 .sheet .card .tbl{background:none}
 .panduan summary{cursor:pointer;padding:2px 0}.panduan ol{margin:10px 0 0;padding-left:20px;font-size:14px;line-height:1.5;color:var(--steel)}.panduan li{margin-bottom:8px}
@@ -486,8 +490,17 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
 <div class="ov" id="ovRiw"><div class="sheet">
   <div class="shd"><h2 id="rwTitle"></h2><button class="x" data-close>✕</button></div>
   <div class="grid2" id="rwActs"></div>
+  <select class="f" id="rwBln" aria-label="Pilih bulan" style="margin-top:10px" hidden></select>
   <div id="rwIsi" style="margin-top:10px"></div>
-  <button class="btn wide" id="rwCsv" hidden>Unduh riwayat bon ini (Excel)</button>
+  <div class="grid2" id="rwKirim" style="margin-top:12px" hidden><button class="btn wa" id="rwWa">Kirim rincian lewat WA</button><button class="btn" id="rwCsv">Unduh (Excel)</button></div>
+</div></div>
+
+<!-- Rincian angka (ketuk angka total) -->
+<div class="ov" id="ovRinci"><div class="sheet">
+  <div class="shd"><h2 id="rcTitle">Rincian</h2><button class="x" data-close>✕</button></div>
+  <div class="hint" id="rcSub"></div>
+  <div id="rcIsi" style="margin-top:8px"></div>
+  <div class="grid2" id="rcKirim" style="margin-top:12px" hidden><button class="btn wa" id="rcWa">Kirim lewat WA</button><button class="btn" id="rcCsv">Unduh (Excel)</button></div>
 </div></div>
 
 <!-- Orang bon baru -->
@@ -529,7 +542,7 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
 
 <script>
 'use strict';
-const APP_VER='kas-2.0';
+const APP_VER='kas-2.1';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -555,6 +568,9 @@ function save(){try{localStorage.setItem(K,JSON.stringify(ST))}catch(e){toast('G
 const C=()=>ST.cache;
 const akun=kode=>(C().akun||[]).find(a=>a.kode===kode);
 const namaAkun=kode=>(akun(kode)||{}).nama||kode;
+let RF=[],RC=null;const RC_CACHE={};
+// Satu kunci (judul+periode+sisi) = satu nomor tetap, jadi daftar tidak membengkak tiap render.
+const RF_ID=new Map(),rfDaftar=o=>{const k=[o.judul,o.dari,o.sampai,o.N,o.sisi||''].join('|');let i=RF_ID.get(k);if(i==null){i=RF.length;RF_ID.set(k,i)}RF[i]=o;return i};
 const jenis=kode=>(C().jenis||[]).find(j=>j.kode===kode);
 const peran=()=>(C().me||{}).peran||'';
 const bisaCatat=()=>['admin','cadangan'].includes(peran());
@@ -704,8 +720,10 @@ function renderHari(){
     return`<div class="kbox"><div><div class="l">${esc(a.nama)}</div>${sub}</div><div class="v">${s==null?'—':rp(s)}</div></div>`}).join('')+'</div>';
   const H=ringkasHari(d);
   const IK={up:'<path d="M4 16l5-5 4 4 7-7M15 8h5v5"/>',dn:'<path d="M4 8l5 5 4-4 7 7M15 16h5v-5"/>',eq:'<path d="M5 9h14M5 15h14"/>'},ic=k=>`<span class="ic ${k}"><svg viewBox="0 0 24 24">${IK[k]}</svg></span>`;
-  $('#hStat').innerHTML=`<div class="st">${ic('up')}<div class="l">Jualan</div><div class="v">${d?rp(H.jual):'—'}</div></div>
-    <div class="st">${ic('dn')}<div class="l">Keluar</div><div class="v">${d?rp(H.keluar):'—'}</div></div>
+  const gl=k=>(akun(k)||{}).golongan,rJ=d&&H.jual?` data-rf="${rfDaftar({judul:'Jualan',f:x=>gl(x.kode)==='penjualan',N:'K',dari:TGL,sampai:TGL})}"`:'',
+    rK=d&&H.keluar?` data-rf="${rfDaftar({judul:'Uang keluar',f:x=>gl(x.kode)==='kas'&&KELUAR.includes(x.jenis),N:'K',sisi:'kredit',dari:TGL,sampai:TGL})}"`:'';
+  $('#hStat').innerHTML=`<div class="st"${rJ}>${ic('up')}<div class="l">Jualan</div><div class="v">${d?rp(H.jual):'—'}</div></div>
+    <div class="st"${rK}>${ic('dn')}<div class="l">Keluar</div><div class="v">${d?rp(H.keluar):'—'}</div></div>
     <div class="st">${ic('eq')}<div class="l">Selisih</div><div class="v ${H.sel<0?'bad':''}">${H.nHit?(H.sel===0?'✓ cocok':(H.sel<0?'−':'+')+rp(Math.abs(H.sel))):'—'}</div></div>`;
   $('#bWa').hidden=!(d&&C().me);
   renderTren();
@@ -743,7 +761,8 @@ const LBL={jual_manual:['Jualan','Uang diterima di'],belanja_barang:['Dibayar da
   zakat:['Dibayar dari','Dicatat ke'],barang_modal:['Dibayar dari','Barang'],pindah_uang:['Dari','Ke'],bon_keluar:['Uang dari','Bon atas nama'],
   bon_bayar:['Bon atas nama','Uang masuk ke'],bayar_piutang:['Dari pelanggan','Masuk ke'],barang_rusak:['Persediaan','Dicatat ke'],jual_tempo:['Jualan sektor','Pelanggan']};
 const URUT=['jual_manual','belanja_barang','biaya','pindah_uang','bon_keluar','bon_bayar','prive','belanja_tempo','bayar_hutang','jual_tempo','bayar_piutang','barang_modal','zakat','modal_masuk','barang_rusak'];
-const KET_WAJIB={belanja_tempo:'No. nota',jual_tempo:'No. nota',barang_modal:'Nama barang',modal_masuk:'Keterangan modal'};
+const KET_WAJIB={belanja_tempo:'No. nota',jual_tempo:'No. nota',barang_modal:'Nama barang',modal_masuk:'Keterangan modal',belanja_barang:'Supplier / isi belanja',biaya:'Untuk apa',bon_keluar:'Untuk apa'};
+const ketKurang=(k,ket)=>KET_WAJIB[k]&&ket.replace(/\s/g,'').length<3;
 let CJ=null,CPRE={};
 function pilihan(gol){return(C().akun||[]).filter(a=>a.aktif&&(gol.includes('*')||gol.includes(a.golongan)))}
 function selectAkun(id,opts,pre){if(opts.length===1)return`<div class="fix" id="${id}" data-v="${esc(opts[0].kode)}">${esc(opts[0].nama)}</div>`;
@@ -776,7 +795,7 @@ $('#cSave').onclick=()=>{
   if(kr===db)return err('Asal dan tujuan tidak boleh sama');
   if(!(n>0))return err('Nominal harus lebih dari 0');
   if(n>999999999999)return err('Nominal terlalu besar');
-  if(KET_WAJIB[CJ.kode]&&!ket)return err(KET_WAJIB[CJ.kode]+' wajib diisi');
+  if(ketKurang(CJ.kode,ket))return err(KET_WAJIB[CJ.kode]+' wajib diisi (minimal 3 huruf)');
   if(hariDitutup())return err('Tanggal ini sudah ditutup');
   const id=uuid();ST.sesi=sesi;
   ST.antre.push({id,fn:'catat',tanggal:TGL,label:CJ.nama,t:Date.now(),
@@ -897,7 +916,7 @@ function grafDonat(items){const xs=items.filter(x=>x.v>0),tot=xs.reduce((a,x)=>a
   return`<div class="donut"><svg viewBox="0 0 132 132" role="img" aria-label="Grafik donat"><defs>${defs}${nyala(id+'f',3.5)}</defs>
     <circle cx="66" cy="66" r="${r}" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="15"/><g filter="url(#${id}f)">${arcs}</g>
     <text x="66" y="62" font-size="9" fill="#8B97A4" text-anchor="middle" letter-spacing="1">TOTAL</text><text x="66" y="77" font-size="${rp(tot).length>12?8.5:rp(tot).length>10?9.5:11}" font-weight="600" fill="#EAF0F6" text-anchor="middle">${rp(tot)}</text></svg><div class="leg">`
-    +xs.map(x=>`<div>${titik(x.c)}<span>${esc(x.l)}</span><em>${Math.round(x.v/tot*100)}%</em></div><div style="margin:-4px 0 2px 18px"><b>${rp(x.v)}</b></div>`).join('')+'</div></div>'}
+    +xs.map(x=>`<div>${titik(x.c)}<span${x.rf!=null?` data-rf="${x.rf}"`:''}>${esc(x.l)}</span><em>${Math.round(x.v/tot*100)}%</em></div><div style="margin:-4px 0 2px 18px"><b>${rp(x.v)}</b></div>`).join('')+'</div></div>'}
 // Batang berpasangan menyala: groups [{l,a,b}] — a = jualan (oranye), b = belanja (ungu)
 function grafBatang(gs){const W=lebar()?640:320,H=120,max=Math.max(1,...gs.flatMap(g=>[g.a,g.b])),w=W/gs.length,bw=Math.min(18,w/3),id='g'+(++gid);
   const lg=(k,c)=>`<linearGradient id="${id}${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${NEON[c][1]}"/><stop offset="1" stop-color="${NEON[c][0]}" stop-opacity=".35"/></linearGradient>`;
@@ -979,14 +998,15 @@ function bukaKeluar(pre){if(!C().akun)return toast('Data belum dimuat — butuh 
   if(pre&&pre.bon){$('#klJenis').value='bon_keluar|*';$('#klBon').value=pre.bon}
   klJenisUbah();openOv('#ovKeluar')}
 function klJenisUbah(){const j=$('#klJenis').value.split('|')[0];$('#klBonW').hidden=j!=='bon_keluar';$('#klBonBaru').hidden=$('#klBon').value!=='__baru';
-  $('#klKetLbl').textContent=j==='barang_modal'?'Nama barang (wajib)':'Keterangan (boleh kosong)'}
+  $('#klKetLbl').textContent=KET_WAJIB[j]?KET_WAJIB[j]+' (wajib)':'Keterangan (boleh kosong)';
+  $('#klKet').placeholder=j==='belanja_barang'?'mis. Parfex nota 123, botol 30ml':j==='biaya'?'mis. lakban, plastik':j==='bon_keluar'?'mis. beras, bensin, cicilan HP':''}
 $('#klJenis').onchange=klJenisUbah;$('#klBon').onchange=klJenisUbah;
 $('#klN').addEventListener('input',e=>{liveRp(e.target);const n=nilaiRp(e.target);$('#klNTxt').textContent=n?rp(n):''});
 $('#klSave').onclick=async()=>{const err=t=>{$('#klErr').textContent=t;$('#klErr').hidden=false};$('#klErr').hidden=true;
   const [jk,tuj]=$('#klJenis').value.split('|'),dari=$('#klDari').value,n=nilaiRp($('#klN')),ket=$('#klKet').value.trim();
   if(!jk)return err('Pilih jenis pengeluaran');if(!dari)return err('Pilih dibayar dari');
   if(!(n>0))return err('Nominal harus lebih dari 0');if(n>999999999999)return err('Nominal terlalu besar');
-  if(jk==='barang_modal'&&!ket)return err('Nama barang wajib diisi');if(hariDitutup())return err('Tanggal ini sudah ditutup');
+  if(ketKurang(jk,ket))return err(KET_WAJIB[jk]+' wajib diisi (minimal 3 huruf) — supaya nanti bisa dilihat rinciannya');if(hariDitutup())return err('Tanggal ini sudah ditutup');
   let akunK=tuj;
   if(jk==='bon_keluar'){akunK=$('#klBon').value;if(!akunK)return err('Pilih orang yang bon');
     if(akunK==='__baru'){const nm=$('#klBonBaru').value.trim();if(!nm)return err('Isi nama orang baru');if(!online())return err('Tambah orang baru butuh internet');
@@ -1155,26 +1175,71 @@ $('#blSave').onclick=async()=>{const err=t=>{$('#blErr').textContent=t;$('#blErr
     delete ST.blId;save();await muatMaster();$('#ovBonLama').classList.remove('on');toast('Bon lama '+rp(tot)+' tersimpan');muatSaldo()}
   catch(e){err(pesan(e))}b.disabled=false};
 let RW=null;
-$('#rwCsv').onclick=()=>{if(!RW)return;const K=(akun(RW.kode)||{}).saldo_normal==='K';
-  const rows=[['Riwayat '+RW.nama+' · saldo '+rp(saldoAk(RW.kode))],['Tanggal','No','Jenis','Keterangan','Tambah','Kurang']];
-  RW.rs.slice().reverse().forEach(r=>rows.push([r.tanggal,Number(r.no),r.jenis_nama,r.keterangan||'',Number(K?r.kredit:r.debit),Number(K?r.debit:r.kredit)]));
-  unduh('riwayat-'+RW.nama.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.csv',rows)};
+// Riwayat per akun (bon / hutang / piutang): saldo berjalan, filter bulan, kirim WA.
+function rwData(){if(!RW)return null;const a=akun(RW.kode)||{},K=a.saldo_normal==='K',b=$('#rwBln').value;
+  const naik=r=>Number(K?r.kredit:r.debit),turun=r=>Number(K?r.debit:r.kredit);let sal=0;
+  const all=RW.rs.slice().sort((x,y)=>x.tanggal<y.tanggal?-1:x.tanggal>y.tanggal?1:Number(x.no)-Number(y.no)).map(r=>{sal+=naik(r)-turun(r);return{...r,naik:naik(r),turun:turun(r),sal}});
+  const rows=b?all.filter(r=>r.tanggal.slice(0,7)===b):all,awal=b?(all.filter(r=>r.tanggal.slice(0,7)<b).pop()||{sal:0}).sal:0;
+  return{a,K,b,rows,awal,akhir:rows.length?rows[rows.length-1].sal:awal,tambah:rows.reduce((s,r)=>s+r.naik,0),kurang:rows.reduce((s,r)=>s+r.turun,0)}}
+function rwRender(){const D=rwData();if(!D)return;const bon=D.a.golongan==='bon',kata=bon?['Bon','Bayar']:D.K?['Hutang bertambah','Dibayar']:['Piutang bertambah','Dibayar'];
+  const head=`<div class="card"><table class="tbl">${D.b?`<tr><td>Sisa awal ${esc(blnNama(D.b))}</td><td class="n">${rp(D.awal)}</td></tr>`:''}<tr><td>${kata[0]}</td><td class="n">${rp(D.tambah)}</td></tr><tr><td>${kata[1]}</td><td class="n">${rp(D.kurang)}</td></tr><tr class="tot"><td>Sisa${D.b?' akhir '+esc(blnNama(D.b)):''}</td><td class="n">${rp(D.akhir)}</td></tr></table></div>`;
+  $('#rwIsi').innerHTML=head+(D.rows.length?'<div class="list">'+D.rows.slice().reverse().map(r=>`<div class="it"><div class="m"><div class="n">${esc(r.keterangan||r.jenis_nama)}</div><div class="d">${esc(tglPanjang(r.tanggal))} · ${esc(r.jenis_nama)} · No. ${r.no}</div></div>
+      <div class="a ${r.naik?'bad':'ok'}">${r.naik?'+'+rp(r.naik):'−'+rp(r.turun)}<div class="sal">sisa ${rp(r.sal)}</div></div></div>`).join('')+'</div>':'<div class="empty">Tidak ada catatan'+(D.b?' di bulan ini':'')+'</div>');
+  $('#rwKirim').hidden=!RW.rs.length}
+$('#rwBln').onchange=rwRender;
+function rwTeks(){const D=rwData(),L=[`*Rincian ${RW.nama}*`,D.b?'Bulan '+blnNama(D.b):'Semua catatan','' ];
+  if(D.b)L.push('Sisa awal: '+rp(D.awal));
+  D.rows.forEach(r=>L.push(`${tglPendek(r.tanggal)} · ${r.keterangan||r.jenis_nama} · ${r.naik?'+'+rp(r.naik):'−'+rp(r.turun)}`));
+  L.push('','*Sisa: '+rp(D.akhir)+'*','— Albarokah Wangi');return L.join('\n')}
+$('#rwWa').onclick=()=>{if(RW)window.open('https://wa.me/?text='+encodeURIComponent(rwTeks()),'_blank')};
+$('#rwCsv').onclick=()=>{const D=rwData();if(!D)return;
+  const rows=[['Rincian '+RW.nama+(D.b?' · '+blnNama(D.b):'')],['Tanggal','No','Jenis','Keterangan','Tambah','Kurang','Sisa']];
+  if(D.b)rows.push(['','','','Sisa awal','','',D.awal]);
+  D.rows.forEach(r=>rows.push([r.tanggal,Number(r.no),r.jenis_nama,r.keterangan||'',r.naik,r.turun,r.sal]));
+  unduh('rincian-'+RW.nama.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+(D.b?'-'+D.b:'')+'.csv',rows)};
 async function bukaRiwayat(kode){const a=akun(kode);$('#rwTitle').textContent=a.nama;$('#rwIsi').innerHTML='<div class="empty">Memuat…</div>';
   const isBon=a.golongan==='bon',M=TG[a.golongan];
-  $('#rwCsv').hidden=true;RW=null;
+  $('#rwKirim').hidden=true;$('#rwBln').hidden=true;RW=null;
   $('#rwActs').innerHTML=!bisaCatat()?'':isBon?`<button class="btn" data-p="bon_keluar">Bon keluar</button><button class="btn pri" data-p="bon_bayar">Bayar bon</button><button class="btn kecil" data-p="pisah" style="grid-column:1/3">Pisah sebagian bon ini ke orang lain</button>`
     :M?`<button class="btn" data-p="${M.jenisTempo}" data-s="${M.sisiTempo}">${M.tempo}</button><button class="btn pri" data-p="${M.bayar}" data-s="${M.sisiBayar}">${M.lblBayar}</button>`:'';
   $$('#rwActs [data-p]').forEach(b=>b.onclick=()=>{$('#ovRiw').classList.remove('on');goTab('hari');
     const p=b.dataset.p;if(p==='pisah'){goTab('bon');return bukaPisah(kode)}if(p==='bon_keluar')return bukaKeluar({bon:kode});
     bukaCatat({jenis:p,[b.dataset.s||'kredit']:kode})});
   openOv('#ovRiw');
-  try{const rs=await get('v_buku_harian?select=tanggal,no,jenis_nama,keterangan,debit,kredit&akun=eq.'+encodeURIComponent(kode)+'&order=tanggal.desc,no.desc&limit=2000');
-    RW={kode,nama:a.nama,rs};$('#rwCsv').hidden=!rs.length;
-    // Tambah = sisi normal akun (bon/piutang: debit, hutang: kredit).
-    const naik=r=>Number(a.saldo_normal==='K'?r.kredit:r.debit),turun=r=>Number(a.saldo_normal==='K'?r.debit:r.kredit);
-    $('#rwIsi').innerHTML=rs.length?'<div class="list">'+rs.map(r=>`<div class="it"><div class="m"><div class="n">${esc(r.jenis_nama)}${r.keterangan?' · '+esc(r.keterangan):''}</div><div class="d">${esc(tglPanjang(r.tanggal))} · No. ${r.no}</div></div>
-      <div class="a ${naik(r)?'bad':'ok'}">${naik(r)?'+'+rp(naik(r)):'−'+rp(turun(r))}</div></div>`).join('')+'</div>':'<div class="empty">Belum ada catatan</div>'}
+  try{const rs=await semuaBaris('v_buku_harian?select=tanggal,no,jenis_nama,keterangan,debit,kredit&akun=eq.'+encodeURIComponent(kode)+'&order=tanggal.asc,no.asc');
+    RW={kode,nama:a.nama,rs};const bl=[...new Set(rs.map(r=>r.tanggal.slice(0,7)))].sort().reverse();
+    $('#rwBln').innerHTML='<option value="">Semua bulan</option>'+bl.map(b=>`<option value="${b}">${esc(blnNama(b))}</option>`).join('');
+    $('#rwBln').value=bl.includes(today().slice(0,7))&&rs.length>15?today().slice(0,7):'';$('#rwBln').hidden=bl.length<2;rwRender()}
   catch(e){$('#rwIsi').innerHTML='<div class="warn">'+esc(pesan(e))+'</div>'}}
+
+// ───── Rincian angka: ketuk angka total → daftar catatan ─────
+// RF[i] = {judul, f: fungsi({kode, jenis}) → boolean, N: 'D'|'K', dari, sampai}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-rf]');if(t&&RF[t.dataset.rf]){e.preventDefault();bukaRinci(RF[t.dataset.rf])}});
+async function bukaRinci(o){$('#rcTitle').textContent=o.judul;$('#rcSub').textContent=o.dari===o.sampai?tglPanjang(o.dari):tglPanjang(o.dari)+' s/d '+tglPanjang(o.sampai);
+  $('#rcIsi').innerHTML='<div class="empty">Memuat…</div>';$('#rcKirim').hidden=true;RC=null;openOv('#ovRinci');
+  let rs;const key=o.dari+'|'+o.sampai,c=RC_CACHE[key];
+  try{if(c&&Date.now()-c.t<60000)rs=c.rs;
+    else if(online()){rs=await semuaBaris(`v_buku_harian?select=tanggal,no,jurnal_id,jenis,jenis_nama,keterangan,akun,akun_nama,debit,kredit&tanggal=gte.${o.dari}&tanggal=lte.${o.sampai}&order=tanggal.asc,no.asc`);RC_CACHE[key]={t:Date.now(),rs}}
+    else if(o.dari===o.sampai&&C().days[o.dari])rs=(C().days[o.dari].baris||[]).map(b=>({...b,akun_nama:b.akun_nama||namaAkun(b.akun)}));
+    else throw new Error('Butuh internet untuk melihat rincian')}
+  catch(e){$('#rcIsi').innerHTML='<div class="warn">'+esc(pesan(e))+'</div>';return}
+  const perJ={};rs.forEach(r=>(perJ[r.jurnal_id||r.no]=perJ[r.jurnal_id||r.no]||[]).push(r));
+  const xs=rs.filter(r=>o.f({kode:r.akun,jenis:r.jenis})).map(r=>({...r,v:o.sisi?Number(r[o.sisi]):o.N==='D'?Number(r.debit)-Number(r.kredit):Number(r.kredit)-Number(r.debit),
+    lawan:[...new Set((perJ[r.jurnal_id||r.no]||[]).filter(x=>x.akun!==r.akun).map(x=>x.akun_nama||namaAkun(x.akun)))].join(', ')})).filter(r=>r.v);
+  const tot=xs.reduce((s,r)=>s+r.v,0);RC={o,xs,tot};
+  if(!xs.length){$('#rcIsi').innerHTML='<div class="empty">Tidak ada catatan</div>';return}
+  let h=`<div class="card"><table class="tbl"><tr class="tot"><td>Total · ${xs.length} catatan</td><td class="n">${rp(tot)}</td></tr></table></div>`,tg='';
+  xs.forEach(r=>{if(r.tanggal!==tg){h+=(tg?'</div>':'')+`<div class="rcTgl">${esc(tglPanjang(r.tanggal))}</div><div class="list">`;tg=r.tanggal}
+    const ket=r.keterangan&&!/^impor excel$/i.test(r.keterangan)?r.keterangan.replace(/^Impor Excel:\s*/i,''):'';
+    h+=`<div class="it"><div class="m"><div class="n">${esc(ket||r.jenis_nama)}${ket?'':' <span class="hint" style="margin:0">(tanpa keterangan)</span>'}</div><div class="d">${esc(r.jenis_nama)} · ${esc(r.akun_nama||namaAkun(r.akun))}${r.lawan?' ↔ '+esc(r.lawan):''} · No. ${r.no}</div></div><div class="a ${r.v<0?'ok':''}">${r.v<0?'−'+rp(-r.v):rp(r.v)}</div></div>`});
+  $('#rcIsi').innerHTML=h+'</div>';$('#rcKirim').hidden=false}
+function rcTeks(){const {o,xs,tot}=RC,L=['*'+o.judul+'*',$('#rcSub').textContent,''];let tg='';
+  xs.forEach(r=>{if(r.tanggal!==tg){L.push('_'+tglPendek(r.tanggal)+'_');tg=r.tanggal}L.push('• '+(r.keterangan||r.jenis_nama).replace(/^Impor Excel:\s*/i,'')+' — '+(r.v<0?'−'+rp(-r.v):rp(r.v)))});
+  L.push('','*Total: '+rp(tot)+'*','— Albarokah Wangi');return L.join('\n')}
+$('#rcWa').onclick=()=>{if(RC)window.open('https://wa.me/?text='+encodeURIComponent(rcTeks()),'_blank')};
+$('#rcCsv').onclick=()=>{if(!RC)return;const rows=[[RC.o.judul+' · '+$('#rcSub').textContent],['Tanggal','No','Jenis','Keterangan','Akun','Lawan','Nominal']];
+  RC.xs.forEach(r=>rows.push([r.tanggal,Number(r.no),r.jenis_nama,r.keterangan||'',r.akun_nama||namaAkun(r.akun),r.lawan,r.v]));rows.push(['','','','','','Total',RC.tot]);
+  unduh('rincian-'+RC.o.judul.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+RC.o.dari+'.csv',rows)};
 
 // ───── Saldo (neraca ringkas) ─────
 const KEL=[['aset','Aset','D'],['kewajiban','Kewajiban','K'],['ekuitas','Ekuitas','K'],['pendapatan','Pendapatan','K'],['hpp','HPP','D'],['beban','Beban','D'],['lain','Lain-lain','D'],['distribusi','Distribusi (zakat)','D']];
@@ -1223,46 +1288,50 @@ function hitungRekap(R){
   const ak=C().akun||[],gol=k=>(ak.find(a=>a.kode===k)||{}).golongan;
   const sum=f=>R.mut.filter(f).reduce((s,x)=>({d:s.d+Number(x.debit),k:s.k+Number(x.kredit)}),{d:0,k:0});
   const net=(f,normal)=>{const s=sum(f);return normal==='D'?s.d-s.k:s.k-s.d};
+  const row=(l,f,N)=>[l,net(f,N),'',f,N];
   const out=[];
   const mulai=tglMulai()&&tglMulai()>R.dari?tglMulai():R.dari;let n=0;for(let t=mulai;t<=R.sampai;t=addD(t,1))n++;
   const c={lengkap:0,tidak_lengkap:0,libur:0};R.hari.forEach(h=>{if(h.status==='ditutup')c[h.kelengkapan||'lengkap']++});
   out.push({j:'Status hari',b:[['Ditutup lengkap',c.lengkap,'hari'],['Ditutup · data tidak lengkap',c.tidak_lengkap,'hari'],['Libur / opname',c.libur,'hari'],
     ['Belum ditutup',Math.max(0,n-c.lengkap-c.tidak_lengkap-c.libur),'hari']],warn:c.tidak_lengkap});
   const jual=[],jualSek={};let totJual=0;
-  Object.keys(SEKTOR).forEach(s=>ak.filter(a=>a.golongan==='penjualan'&&a.sektor===s).forEach(a=>{const v=net(x=>x.kode===a.kode,'K');if(v)jual.push([a.nama,v]);jualSek[s]=(jualSek[s]||0)+v;totJual+=v}));
+  Object.keys(SEKTOR).forEach(s=>ak.filter(a=>a.golongan==='penjualan'&&a.sektor===s).forEach(a=>{const r=row(a.nama,x=>x.kode===a.kode,'K'),v=r[1];if(v)jual.push(r);jualSek[s]=(jualSek[s]||0)+v;totJual+=v}));
   out.push({j:'Penjualan',b:jual,t:totJual});
   const bel=[],belSek={};let totBel=0;
   Object.keys(SEKTOR).forEach(s=>{const ks=ak.filter(a=>a.golongan==='persediaan'&&a.sektor===s).map(a=>a.kode);
     const beli=sum(x=>ks.includes(x.kode)&&x.jenis!=='koreksi'&&x.jenis!=='barang_rusak').d,kor=sum(x=>ks.includes(x.kode)&&x.jenis==='koreksi');
-    const v=beli-(kor.k-kor.d);belSek[s]=v;totBel+=v;bel.push(['Belanja '+SEKTOR[s],v])});
+    const v=beli-(kor.k-kor.d);belSek[s]=v;totBel+=v;bel.push(['Belanja '+SEKTOR[s],v,'',x=>ks.includes(x.kode)&&x.jenis!=='barang_rusak','D'])});
   out.push({j:'Belanja barang',b:bel,t:totBel});
   out.push({j:'Belanja ÷ jualan (info arus kas)',b:Object.keys(SEKTOR).map(s=>[SEKTOR[s],jualSek[s]>0?Math.round(belSek[s]/jualSek[s]*100):null,'%'])});
   const mg=margin();if(mg){const lb=Object.keys(SEKTOR).map(s=>mg[s]==null?[SEKTOR[s]+' · margin belum diisi',null,'-']:[SEKTOR[s]+' · margin '+fmtPersen(mg[s]),Math.round((jualSek[s]||0)*mg[s]/100)]);
     out.push({j:'Laba kotor perkiraan',b:lb,t:lb.every(r=>r[1]!=null)?lb.reduce((a,r)=>a+r[1],0):null,
       note:'Perkiraan = jualan × margin SHU terakhir (atur di tab Atur). Bukan hasil opname: kalau margin tahun ini turun, angka ini tidak akan menunjukkannya.'})}
-  const by=ak.filter(a=>a.kelompok==='beban').map(a=>[a.nama,net(x=>x.kode===a.kode,'D')]).filter(r=>r[1]);
+  const by=ak.filter(a=>a.kelompok==='beban').map(a=>row(a.nama,x=>x.kode===a.kode,'D')).filter(r=>r[1]);
   out.push({j:'Biaya toko',b:by,t:by.reduce((s,r)=>s+r[1],0)});
-  out.push({j:'Uang keluar & masuk lainnya',b:[['Setoran / hasil ndalem (prive)',net(x=>gol(x.kode)==='prive','D')],['Zakat dibayar (termasuk pelunasan hutang zakat)',net(x=>gol(x.kode)==='zakat','D')+sum(x=>gol(x.kode)==='hutang_zakat'&&x.jenis==='zakat').d],
-    ['Barang modal dibeli',net(x=>gol(x.kode)==='aset_tetap','D')],['Bayar hutang supplier',net(x=>gol(x.kode)==='hutang'&&x.jenis!=='belanja_tempo','D')],
-    ['Belanja tempo (hutang baru)',sum(x=>gol(x.kode)==='hutang'&&x.jenis==='belanja_tempo').k],['Modal masuk dari Kiai',net(x=>gol(x.kode)==='modal'&&x.jenis!=='bon_awal','K')],
-    ['Barang rusak (BS)',net(x=>gol(x.kode)==='bs','D')]]});
-  const bk=sum(x=>gol(x.kode)==='bon'&&x.jenis!=='bon_awal'),bl=sum(x=>gol(x.kode)==='bon'&&x.jenis==='bon_awal').d;
-  out.push({j:'Bon internal',b:[['Bon keluar',bk.d],['Bon dibayar',bk.k],['Perubahan bersih',bk.d-bk.k],...(bl?[['Bon lama dicatat (bukan uang keluar)',bl]]:[])]});
-  out.push({j:'Selisih hitung uang',b:[['Selisih kas harian (+ kurang / − lebih)',net(x=>x.kode==='7-101','D')],
-    ['Selisih masa data tidak lengkap (+ kurang / − lebih)',net(x=>x.kode==='7-102','D')]]});
+  out.push({j:'Uang keluar & masuk lainnya',b:[row('Setoran / hasil ndalem (prive)',x=>gol(x.kode)==='prive','D'),['Zakat dibayar (termasuk pelunasan hutang zakat)',net(x=>gol(x.kode)==='zakat','D')+sum(x=>gol(x.kode)==='hutang_zakat'&&x.jenis==='zakat').d,'',x=>gol(x.kode)==='zakat'||(gol(x.kode)==='hutang_zakat'&&x.jenis==='zakat'),'D'],
+    row('Barang modal dibeli',x=>gol(x.kode)==='aset_tetap','D'),row('Bayar hutang supplier',x=>gol(x.kode)==='hutang'&&!['belanja_tempo','hutang_awal'].includes(x.jenis),'D'),
+    ['Belanja tempo (hutang baru)',sum(x=>gol(x.kode)==='hutang'&&x.jenis==='belanja_tempo').k,'',x=>gol(x.kode)==='hutang'&&x.jenis==='belanja_tempo','K','kredit'],row('Modal masuk dari Kiai',x=>gol(x.kode)==='modal'&&!['bon_awal','hutang_awal','piutang_awal'].includes(x.jenis),'K'),
+    row('Barang rusak (BS)',x=>gol(x.kode)==='bs','D')]});
+  const bk=sum(x=>gol(x.kode)==='bon'&&x.jenis!=='bon_awal'&&x.jenis!=='pindah_bon'),bl=sum(x=>gol(x.kode)==='bon'&&x.jenis==='bon_awal').d;
+  const fb=x=>gol(x.kode)==='bon'&&x.jenis!=='bon_awal';
+  out.push({j:'Bon internal',b:[['Bon keluar',bk.d,'',x=>fb(x)&&x.jenis!=='pindah_bon','D','debit'],['Bon dibayar',bk.k,'',x=>fb(x)&&x.jenis!=='pindah_bon','K','kredit'],['Perubahan bersih',bk.d-bk.k],...(bl?[['Bon lama dicatat (bukan uang keluar)',bl]]:[])]});
+  out.push({j:'Selisih hitung uang',b:[row('Selisih kas harian (+ kurang / − lebih)',x=>x.kode==='7-101','D'),
+    row('Selisih masa data tidak lengkap (+ kurang / − lebih)',x=>x.kode==='7-102','D')]});
   const sa=k=>R.saldo[k]||0,tot=g=>ak.filter(a=>a.golongan===g).reduce((s,a)=>s+sa(a.kode),0);
   out.push({j:'Saldo akhir · '+tglPanjang(R.sampai),b:[...ak.filter(a=>a.golongan==='kas').map(a=>[a.nama,sa(a.kode)]),
     ['Shopee (3 akun)',tot('shopee')],['Bon internal',tot('bon')],['Piutang pelanggan',tot('piutang')],['Hutang supplier',tot('hutang')]]});
   return out}
 function grafRekap(R){const ak=C().akun||[],gol=k=>(ak.find(a=>a.kode===k)||{}).golongan,sek=k=>(ak.find(a=>a.kode===k)||{}).sektor;
   const net=(f,nor)=>R.mut.filter(f).reduce((s,x)=>s+(nor==='D'?Number(x.debit)-Number(x.kredit):Number(x.kredit)-Number(x.debit)),0);
-  const jual=Object.keys(SEKTOR).map(s=>({l:SEKTOR[s],v:net(x=>gol(x.kode)==='penjualan'&&sek(x.kode)===s,'K'),c:SEK_WARNA[s]}));
+  const per={dari:tglMulai()&&tglMulai()>R.dari?tglMulai():R.dari,sampai:R.sampai},F=(l,f,N,sisi)=>rfDaftar({judul:l,f,N,sisi,...per});
+  const jual=Object.keys(SEKTOR).map(s=>{const f=x=>gol(x.kode)==='penjualan'&&sek(x.kode)===s;return{l:SEKTOR[s],v:net(f,'K'),c:SEK_WARNA[s],rf:F('Jualan '+SEKTOR[s],f,'K')}});
   const tj=jual.reduce((a,x)=>a+x.v,0);
-  const kel=[{l:'Belanja barang',v:net(x=>gol(x.kode)==='persediaan'&&['belanja_barang','belanja_tempo','koreksi'].includes(x.jenis),'D'),c:'biru'},
-    {l:'Biaya toko',v:net(x=>(ak.find(a=>a.kode===x.kode)||{}).kelompok==='beban','D'),c:'toska'},
-    {l:'Setoran / ndalem',v:net(x=>gol(x.kode)==='prive','D'),c:'oranye'},
-    {l:'Bon keluar',v:R.mut.filter(x=>gol(x.kode)==='bon'&&x.jenis==='bon_keluar').reduce((a,x)=>a+Number(x.debit),0),c:'ungu'},
-    {l:'Zakat & barang modal',v:net(x=>['zakat','aset_tetap'].includes(gol(x.kode)),'D'),c:'emas'}];
+  const K_=(l,f,c,sisi)=>({l,v:sisi?R.mut.filter(f).reduce((a,x)=>a+Number(x[sisi]),0):net(f,'D'),c,rf:F(l,f,'D',sisi)});
+  const kel=[K_('Belanja barang',x=>gol(x.kode)==='persediaan'&&['belanja_barang','belanja_tempo','koreksi'].includes(x.jenis),'biru'),
+    K_('Biaya toko',x=>(ak.find(a=>a.kode===x.kode)||{}).kelompok==='beban','toska'),
+    K_('Setoran / ndalem',x=>gol(x.kode)==='prive','oranye'),
+    K_('Bon keluar',x=>gol(x.kode)==='bon'&&x.jenis==='bon_keluar','ungu','debit'),
+    K_('Zakat & barang modal',x=>['zakat','aset_tetap'].includes(gol(x.kode)),'emas')];
   const tk=kel.reduce((a,x)=>a+Math.max(0,x.v),0);
   let h=`<div class="chart"><div class="t"><b>Jualan per sektor</b><span>${rp(tj)}</span></div>${grafDonat(jual)}</div>
     <div class="chart"><div class="t"><b>Uang keluar</b><span>${rp(tk)}</span></div>${grafDonat(kel)}</div>`;
@@ -1279,9 +1348,11 @@ function renderRekap(){$('#rkBln').textContent=blnNama(BLN);$('#rkNext').disable
   const sek=hitungRekap(R);REKAP_ROWS=sek;const w=sek[0].warn;$('#rkGraf').innerHTML=grafRekap(R);
   $('#rkIsi').innerHTML=`<div class="hint">${esc(tglPanjang(tglMulai()&&tglMulai()>R.dari?tglMulai():R.dari))} s/d ${esc(tglPanjang(R.sampai))}</div>`
     +(w?`<div class="banner kurang" style="margin-top:8px">${w} hari ditutup dengan data tidak lengkap — angka bulan ini belum bisa dicocokkan penuh dengan Excel.</div>`:'')
-    +sek.map(s=>`<div class="sec"><span>${esc(s.j)}</span>${s.t!=null?`<span>${rp(s.t)}</span>`:''}</div><div class="card"><table class="tbl">`
-      +(s.b.length?s.b.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${fmtRekap(r)}</td></tr>`).join(''):'<tr><td class="hint">Tidak ada</td></tr>')+'</table>'
-      +(s.note?`<div class="hint" style="margin-top:6px">${esc(s.note)}</div>`:'')+'</div>').join('')}
+    +sek.map(s=>{const fs=s.b.filter(r=>r[3]),satuN=fs.length&&fs.length===s.b.length&&fs.every(r=>r[4]===fs[0][4]&&!r[5]);
+      const P=(j,f,N,sisi)=>` data-rf="${rfDaftar({judul:j,f,N,sisi,dari:tglMulai()&&tglMulai()>R.dari?tglMulai():R.dari,sampai:R.sampai})}"`;
+      return`<div class="sec"><span>${esc(s.j)}</span>${s.t!=null?`<span${satuN?P(s.j,x=>fs.some(r=>r[3](x)),fs[0][4]):''}>${rp(s.t)}</span>`:''}</div><div class="card"><table class="tbl">`
+      +(s.b.length?s.b.map(r=>`<tr${r[3]&&r[1]?P(r[0],r[3],r[4],r[5]):''}><td>${esc(r[0])}</td><td class="n">${fmtRekap(r)}</td></tr>`).join(''):'<tr><td class="hint">Tidak ada</td></tr>')+'</table>'
+      +(s.note?`<div class="hint" style="margin-top:6px">${esc(s.note)}</div>`:'')+'</div>'}).join('')}
 $('#rkPrev').onclick=()=>{BLN=geserBln(BLN,-1);muatRekap()};
 $('#rkNext').onclick=()=>{BLN=geserBln(BLN,1);muatRekap()};
 // CSV untuk Excel (Indonesia): pemisah titik koma, UTF-8 dengan BOM. Teks diawali = + - @ diberi ' supaya tidak dijalankan sebagai rumus.
@@ -1328,16 +1399,21 @@ async function koPayload(){
     get('v_saldo_akun?select=kode,nama,kelompok,golongan,sektor,saldo&order=kode.asc'),
     get('hari_buku?select=tanggal,status,kelengkapan&tanggal=gte.'+dari+'&tanggal=lte.'+hariIni+'&order=tanggal.asc'),
     semuaBaris('rekonsiliasi_kas?select=tanggal,akun,selisih,dibuat_pada&sesi=eq.malam&tanggal=gte.'+dari+'&order=dibuat_pada.desc'),
-    semuaBaris('v_buku_harian?select=tanggal,jenis,akun,debit,kredit,keterangan&tanggal=gte.'+dari+'&tanggal=lte.'+hariIni+'&order=no.asc')]);
+    semuaBaris('v_buku_harian?select=tanggal,jenis,akun,debit,kredit,keterangan,jurnal_id,koreksi_dari&tanggal=gte.'+dari+'&tanggal=lte.'+hariIni+'&order=no.asc')]);
+  // Koreksi dibukukan KO AI di tanggal catatan asalnya (tanggal_asal)
+  const tglJ={};for(const b of jb)tglJ[b.jurnal_id]=b.tanggal;
+  const luar=[...new Set(jb.filter(b=>b.koreksi_dari&&!tglJ[b.koreksi_dari]).map(b=>b.koreksi_dari))];
+  if(luar.length)for(const r of await get('jurnal?select=id,tanggal&id=in.('+luar.join(',')+')'))tglJ[r.id]=r.tanggal;
   // Hitung uang: yang berlaku hitungan terakhir per (tanggal, akun)
   const sel={},dipakai=new Set();for(const r of rek){const k=r.tanggal+'|'+r.akun;if(dipakai.has(k))continue;dipakai.add(k);sel[r.tanggal]=(sel[r.tanggal]||0)+Number(r.selisih||0)}
   // Baris jurnal dijumlah per tanggal + jenis + akun (keterangan disimpan untuk biaya saja)
   const kel=Object.fromEntries(akun.map(a=>[a.kode,a.kelompok])),g={};
-  for(const b of jb){const k=b.tanggal+'|'+b.jenis+'|'+b.akun;const x=g[k]||(g[k]={tanggal:b.tanggal,jenis:b.jenis,akun:b.akun,debit:0,kredit:0,ket:''});
+  for(const b of jb){const ta=b.koreksi_dari?tglJ[b.koreksi_dari]:null,asal=ta&&ta!==b.tanggal&&(!mulai||ta>=mulai)?ta:null;
+    const k=b.tanggal+'|'+(asal||'')+'|'+b.jenis+'|'+b.akun;const x=g[k]||(g[k]={tanggal:b.tanggal,...(asal?{tanggal_asal:asal}:{}),jenis:b.jenis,akun:b.akun,debit:0,kredit:0,ket:''});
     x.debit+=Number(b.debit||0);x.kredit+=Number(b.kredit||0);
     if(kel[b.akun]==='beban'&&b.keterangan&&x.ket.length<60&&!x.ket.includes(b.keterangan))x.ket=(x.ket?x.ket+'; ':'')+String(b.keterangan).slice(0,40)}
   const hs=new Map(hari.map(h=>[h.tanggal,{tanggal:h.tanggal,status:h.status,kelengkapan:h.kelengkapan,selisih:sel[h.tanggal]||0}]));
-  for(const x of Object.values(g))if(!hs.has(x.tanggal))hs.set(x.tanggal,{tanggal:x.tanggal,status:'terbuka',kelengkapan:null,selisih:sel[x.tanggal]||0});
+  for(const x of Object.values(g))for(const t of [x.tanggal,x.tanggal_asal])if(t&&!hs.has(t))hs.set(t,{tanggal:t,status:'terbuka',kelengkapan:null,selisih:sel[t]||0});
   return{sumber:'Buku Kas '+APP_VER,mulai,akun:akun.map(a=>({...a,saldo:Number(a.saldo||0)})),hari:[...hs.values()].sort((a,b)=>a.tanggal<b.tanggal?-1:1),baris:Object.values(g).map(x=>({...x,ket:x.ket.slice(0,60)}))}}
 let koBusy=false,koT=null;
 function koJadwal(){if(!KO.tok||!koBoleh())return;clearTimeout(koT);koT=setTimeout(()=>koKirim(false),3000)}
