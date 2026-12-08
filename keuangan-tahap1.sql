@@ -9,9 +9,9 @@
 --        insert into keuangan.pengguna (user_id, nama, peran)
 --        select id, 'Agil', 'admin' from auth.users where email = '...';
 --      Peran: admin | cadangan | kiai | kasir.
---   4. Isi tanggal mulai pembukuan (tanggal saldo awal):
---        update keuangan.pengaturan set nilai = '"2026-10-20"' where kunci = 'tanggal_mulai';
---   5. Masa input ulang sudah diisi 31 Desember 2026 (pengaturan input_ulang_sampai). Ganti kalau perlu.
+--   4. Saldo awal diisi admin utama dari aplikasi (Atur → Isi saldo awal): uang brankas, ATM, dalem,
+--      laci, dan bon per orang. Tanggal mulai pembukuan otomatis = hari itu (fungsi mulai_buku).
+--   5. Masa input ulang (input_ulang_sampai) bawaannya kosong. Isi hanya kalau perlu memasukkan hari-hari lama.
 --
 -- Aturan yang dijaga database (bukan cuma aplikasi):
 --   - Catatan hanya masuk lewat fungsi catat / hitung_kas / tutup_hari.
@@ -124,7 +124,7 @@ create table if not exists keuangan.audit_log (
 insert into keuangan.pengaturan (kunci, nilai, ket) values
   ('tanggal_mulai',  'null',  'Tanggal saldo awal. Catatan sebelum tanggal ini ditolak.'),
   ('ambang_selisih', '10000', 'Selisih hitung uang (lebih/kurang) sebesar ini ke atas wajib diberi keterangan.'),
-  ('input_ulang_sampai', '"2026-12-31"', 'Masa input ulang: sampai tanggal ini hari boleh ditutup tanpa hitung uang lengkap (ditandai data tidak lengkap), dan selisih hitung uang masuk akun 7-102.'),
+  ('input_ulang_sampai', 'null', 'Masa input ulang: sampai tanggal ini hari boleh ditutup tanpa hitung uang lengkap (ditandai data tidak lengkap), dan selisih hitung uang masuk akun 7-102.'),
   ('margin_perkiraan', '{"parfum":null,"altul":null,"quran":null}', 'Margin kotor per sektor (persen dari jualan) dari SHU terakhir. Dipakai untuk laba PERKIRAAN bulanan sampai ada opname. Diisi admin utama lewat aplikasi.')
 on conflict (kunci) do nothing;
 
@@ -692,6 +692,105 @@ begin
   return v;
 end $$;
 
+-- Tambah akun bon untuk orang baru (admin & cadangan). Nama sudah ada → akun lama dipakai.
+-- Nama akun diawali "Bon ". Kode 1-320 sampai 1-399.
+create or replace function keuangan.tambah_bon(p_nama text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare v_nama text; v_kode text; v_no int;
+begin
+  perform keuangan.wajib_admin();
+  v_nama := regexp_replace(btrim(coalesce(p_nama, '')), '\s+', ' ', 'g');
+  v_nama := regexp_replace(v_nama, '^bon\s+', '', 'i');
+  if v_nama = '' then raise exception 'Nama bon wajib diisi'; end if;
+  if length(v_nama) > 60 then raise exception 'Nama bon terlalu panjang (maksimal 60 huruf)'; end if;
+  v_nama := 'Bon ' || v_nama;
+  perform pg_advisory_xact_lock(hashtext('keuangan.tambah_bon'));
+  select kode into v_kode from keuangan.akun where golongan = 'bon' and lower(nama) = lower(v_nama);
+  if found then
+    update keuangan.akun set aktif = true where kode = v_kode and not aktif;
+    return v_kode;
+  end if;
+  select greatest(319, coalesce(max(substr(kode, 3)::int), 0)) + 1 into v_no
+    from keuangan.akun where kode ~ '^1-3[0-9][0-9]$';
+  if v_no > 399 then raise exception 'Akun bon sudah penuh (maksimal 1-399)'; end if;
+  v_kode := '1-' || v_no;
+  insert into keuangan.akun (kode, nama, kelompok, golongan, saldo_normal) values (v_kode, v_nama, 'aset', 'bon', 'D');
+  return v_kode;
+end $$;
+
+-- Mulai pakai aplikasi: saldo awal satu layar. Hanya admin utama, hanya sekali, hanya kalau buku masih kosong.
+-- Tanggal mulai pembukuan = hari ini (WIB). p_kas = {"1-102": 10000000, ...} (hanya akun kas),
+-- p_bon = [{"nama": "Ibu", "nilai": 2000000} atau {"akun": "1-314", "nilai": 2000000}].
+-- Modal Kiai = jumlah semua saldo. Kirim ulang dengan id sama → {"status":"sudah_ada"}.
+create or replace function keuangan.mulai_buku(p_id uuid, p_kas jsonb, p_bon jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_tgl   date := (now() at time zone 'Asia/Jakarta')::date;
+  v_baris jsonb := '[]';
+  v_total bigint := 0;
+  v_x     record;
+  v_n     bigint;
+  v_kode  text;
+  v_hasil jsonb;
+begin
+  if coalesce(keuangan.peran_saya(), '') <> 'admin' then
+    raise exception 'Tidak punya izin: saldo awal hanya diisi admin utama';
+  end if;
+  if p_id is null then raise exception 'id wajib diisi'; end if;
+  if exists (select 1 from keuangan.jurnal where id = p_id and jenis = 'saldo_awal') then
+    return jsonb_build_object('id', p_id, 'status', 'sudah_ada',
+      'tanggal', (select tanggal from keuangan.jurnal where id = p_id));
+  end if;
+  if exists (select 1 from keuangan.jurnal) then
+    raise exception 'Saldo awal sudah pernah diisi / buku sudah berjalan';
+  end if;
+  if exists (select 1 from keuangan.hari_buku where status = 'ditutup') then
+    raise exception 'Sudah ada hari yang ditutup; saldo awal tidak bisa diisi ulang';
+  end if;
+  if jsonb_typeof(coalesce(p_kas, '{}')) <> 'object' or jsonb_typeof(coalesce(p_bon, '[]')) <> 'array' then
+    raise exception 'Format saldo awal salah';
+  end if;
+
+  for v_x in select key, value from jsonb_each(coalesce(p_kas, '{}')) loop
+    if not exists (select 1 from keuangan.akun where kode = v_x.key and golongan = 'kas' and aktif) then
+      raise exception 'Akun % bukan akun kas', v_x.key;
+    end if;
+    v_n := (v_x.value #>> '{}')::bigint;
+    if v_n < 0 then raise exception 'Saldo tidak boleh minus'; end if;
+    if v_n > 0 then
+      v_baris := v_baris || jsonb_build_array(jsonb_build_object('akun', v_x.key, 'debit', v_n));
+      v_total := v_total + v_n;
+    end if;
+  end loop;
+
+  for v_x in select value as b from jsonb_array_elements(coalesce(p_bon, '[]')) loop
+    v_n := coalesce((v_x.b->>'nilai')::bigint, 0);
+    if v_n < 0 then raise exception 'Saldo bon tidak boleh minus'; end if;
+    if v_n = 0 then continue; end if;
+    if v_x.b ? 'akun' then
+      v_kode := v_x.b->>'akun';
+      if not exists (select 1 from keuangan.akun where kode = v_kode and golongan = 'bon' and aktif) then
+        raise exception 'Akun % bukan akun bon', v_kode;
+      end if;
+    else
+      v_kode := keuangan.tambah_bon(v_x.b->>'nama');
+    end if;
+    if v_baris @> jsonb_build_array(jsonb_build_object('akun', v_kode)) then
+      raise exception 'Bon % diisi dua kali', (select nama from keuangan.akun where kode = v_kode);
+    end if;
+    v_baris := v_baris || jsonb_build_array(jsonb_build_object('akun', v_kode, 'debit', v_n));
+    v_total := v_total + v_n;
+  end loop;
+
+  if v_total <= 0 then raise exception 'Isi minimal satu saldo'; end if;
+  v_baris := v_baris || jsonb_build_array(jsonb_build_object('akun', '3-101', 'kredit', v_total));
+
+  update keuangan.pengaturan set nilai = to_jsonb(v_tgl::text) where kunci = 'tanggal_mulai';
+  update keuangan.pengaturan set nilai = 'null' where kunci = 'input_ulang_sampai' and nilai <> 'null';
+  v_hasil := keuangan.catat(p_id, v_tgl, 'pagi', 'saldo_awal', 'Saldo awal mulai pakai aplikasi', v_baris, null);
+  return v_hasil || jsonb_build_object('tanggal', v_tgl, 'modal', v_total);
+end $$;
+
 -- ───────────────────────── Tampilan untuk aplikasi ─────────────────────────
 
 create or replace view keuangan.v_saldo_akun with (security_invoker = true) as
@@ -746,3 +845,5 @@ grant execute on function keuangan.saldo_per(date, text)                        
 grant execute on function keuangan.tutup_khusus(date, text, text)                      to authenticated;
 grant execute on function keuangan.mutasi_periode(date, date)                          to authenticated;
 grant execute on function keuangan.atur_margin(numeric, numeric, numeric)              to authenticated;
+grant execute on function keuangan.tambah_bon(text)                                    to authenticated;
+grant execute on function keuangan.mulai_buku(uuid, jsonb, jsonb)                      to authenticated;

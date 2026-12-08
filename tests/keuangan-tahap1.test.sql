@@ -45,7 +45,7 @@ select tes.gagal($$select keuangan.catat(gen_random_uuid(), '2026-12-01', 'pagi'
   '[{"akun":"1-101","debit":1},{"akun":"3-101","kredit":1}]')$$, 'Tanggal mulai pembukuan belum diisi');
 
 reset role;
-select tes.sama((select nilai #>> '{}' from keuangan.pengaturan where kunci = 'input_ulang_sampai'), '2026-12-31', 'bawaan masa input ulang 31 Desember 2026');
+select tes.sama((select nilai #>> '{}' from keuangan.pengaturan where kunci = 'input_ulang_sampai'), null::text, 'bawaan masa input ulang kosong');
 select tes.sama((select count(*) from keuangan.akun where golongan = 'kas' and aktif)::int, 4, 'kas: dalem, brankas, ATM, laci');
 -- Uji di bawah dimulai di luar masa input ulang; masanya diatur lagi di bagian tutup khusus.
 update keuangan.pengaturan set nilai = 'null' where kunci = 'input_ulang_sampai';

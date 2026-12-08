@@ -37,135 +37,107 @@ async function tungguTeks(page, sel, isi) {
   await tungguTeks(page, '#hdrSub', 'Agil · admin');
   ok(true, 'masuk sebagai admin');
 
-  // Saldo awal
-  await page.click('nav [data-t=atur]');
-  await page.waitForSelector('#awalCard:not([hidden])');
-  await page.click('#awalBtn');
-  const isi = { '1-101': '500000', '1-102': '10000000', '1-103': '70000000', '1-314': '2000000', '1-401': '1000000000', '2-101': '30000000' };
+  // Saldo awal satu layar (buku masih kosong, pembukuan mulai hari ini)
+  await tungguTeks(page, '#hBanner', 'Saldo awal belum diisi');
+  ok(await page.isDisabled('#bJual'), 'sebelum saldo awal, tombol jualan mati');
+  await page.click('#hBanner [data-awal]');
+  await page.waitForSelector('#ovAwal.on');
+  const isi = { '1-102': '10000000', '1-103': '70000000', '1-101': '500000', '1-314': '2000000' };
   for (const [k, v] of Object.entries(isi)) await page.fill(`[data-aw="${k}"]`, v), await page.dispatchEvent(`[data-aw="${k}"]`, 'input');
-  ok((await page.inputValue('[data-aw="1-401"]')) === '1.000.000.000', 'input saldo awal pakai titik ribuan');
-  ok((await teks(page, '#awTot')).includes('Rp1.052.500.000'), 'modal Kiai dihitung otomatis (aset − hutang)');
+  ok((await page.inputValue('[data-aw="1-103"]')) === '70.000.000', 'input saldo awal pakai titik ribuan');
+  ok(await page.locator('#awIsi [data-aw="1-401"]').count() === 0, 'saldo awal tanpa stok / hutang (cukup uang + bon)');
+  await page.click('#awTambah');
+  await page.fill('#awBaru [data-awn]', 'Pak Ujang'); await page.fill('#awBaru [data-awv]', '300000'); await page.dispatchEvent('#awBaru [data-awv]', 'input');
+  ok((await teks(page, '#awTot')).includes('Rp82.800.000'), 'modal Kiai otomatis = uang + bon (Rp82.800.000)');
+  await page.screenshot({ path: SHOT + '/0-saldo-awal.png', fullPage: true });
   await page.click('#awSave'); await page.click('#awSave');
-  await page.waitForSelector('#t-hari.on');
-  await tungguTeks(page, '#dTxt', 'Selasa, 20 Oktober 2026');
-  await tungguTeks(page, '#hKas', 'Rp500.000');
-  ok(true, 'saldo awal tersimpan, pindah ke 20 Oktober 2026, kas dalem Rp500.000');
+  await tungguTeks(page, '#toast', 'Pembukuan mulai hari ini');
+  const hariIni = await page.evaluate(() => tglPanjang(today()));
+  await tungguTeks(page, '#dTxt', hariIni);
+  await tungguTeks(page, '#hKas', 'Rp10.000.000');
+  ok(true, 'saldo awal tersimpan, mulai ' + hariIni + ', brankas Rp10.000.000');
+  ok(await page.locator('#hBanner').innerText() === '', 'banner saldo awal hilang');
 
-  // Catat penjualan (pagi)
-  await page.click('#bCatat');
-  await page.click('#cSesi [data-v=pagi]');
-  await page.click('[data-k=jual_manual]');
-  await page.selectOption('#cK', '4-101'); await page.selectOption('#cD', '1-101');
-  await page.type('#cN', '1000000');
-  ok((await page.inputValue('#cN')) === '1.000.000' && (await teks(page, '#cNTxt')) === 'Rp1.000.000', 'nominal tampil lengkap Rp1.000.000');
-  await page.screenshot({ path: SHOT + '/2-catat.png' });
-  await page.click('#cSave');
-  await page.waitForFunction(() => !document.querySelector('#hList .wait') && document.querySelector('#hList').innerText.includes('Rp1.000.000'), null, { timeout: 8000 });
-  ok(true, 'penjualan terkirim dan muncul di daftar pagi');
+  // Jualan per sektor: Parfum ecer 1.000.000 + Altul grosir 500.000, 300.000 masuk ATM
+  await page.click('#bJual'); await page.waitForSelector('#ovJual.on');
+  await page.type('#jlIsi [data-jl="4-101"]', '1000000'); await page.type('#jlIsi [data-jl="4-112"]', '500000'); await page.type('#jlAtm', '300000');
+  const jt = await teks(page, '#jlTot');
+  ok(jt.includes('Rp1.500.000') && /brankas\s+Rp1\.200\.000/.test(jt), 'total jualan Rp1.500.000, tunai ke brankas Rp1.200.000');
+  await page.screenshot({ path: SHOT + '/2-jualan.png' });
+  await page.click('#jlSave');
+  await page.waitForFunction(() => !document.querySelector('#hList .wait') && document.querySelector('#hList').innerText.includes('Rp1.500.000'), null, { timeout: 8000 });
+  await tungguTeks(page, '#hKas', 'Rp11.200.000'); await tungguTeks(page, '#hKas', 'Rp70.300.000');
+  ok(true, 'jualan tercatat: brankas Rp11.200.000, ATM Rp70.300.000');
+  await page.click('#bJual'); await page.type('#jlIsi [data-jl="4-101"]', '1000'); await page.type('#jlAtm', '5000'); await page.click('#jlSave');
+  ok((await teks(page, '#jlErr')).includes('tidak boleh lebih'), 'uang ATM lebih dari jualan ditolak');
+  await page.click('#ovJual [data-close]');
 
-  // Validasi form
-  await page.click('#bCatat'); await page.click('[data-k=belanja_tempo]');
-  await page.selectOption('#cD', '1-401'); await page.type('#cN', '5000');
-  await page.click('#cSave');
-  ok((await teks(page, '#cErr')).includes('wajib diisi'), 'belanja tempo tanpa nama supplier ditolak di HP');
-  await page.click('#ovCatat [data-close]');
-
-  // Biaya listrik (malam)
-  await page.click('#bCatat'); await page.click('#cSesi [data-v=malam]'); await page.click('[data-k=biaya]');
-  await page.selectOption('#cK', '1-101'); await page.selectOption('#cD', '6-102'); await page.type('#cN', '150000'); await page.fill('#cKet', 'Token listrik');
-  await page.click('#cSave');
+  // Pengeluaran: listrik dari brankas, barang modal wajib nama, bon orang baru dari dalem
+  await page.click('#bKeluar'); await page.waitForSelector('#ovKeluar.on');
+  await page.selectOption('#klJenis', 'biaya|6-102'); await page.type('#klN', '150000'); await page.fill('#klKet', 'Token listrik');
+  ok((await page.inputValue('#klDari')) === '1-102', 'dibayar dari brankas (bawaan)');
+  await page.screenshot({ path: SHOT + '/3-pengeluaran.png' });
+  await page.click('#klSave');
   await tungguTeks(page, '#hList', 'Token listrik');
   await page.waitForFunction(() => !document.querySelector('#hList .wait'));
-  await tungguTeks(page, '#hKas', 'Rp1.350.000');
-  ok(true, 'biaya listrik tercatat, kas dalem jadi Rp1.350.000');
+  await tungguTeks(page, '#hKas', 'Rp11.050.000');
+  ok(true, 'listrik Rp150.000 tercatat, brankas jadi Rp11.050.000');
+  await page.click('#bKeluar'); await page.selectOption('#klJenis', 'barang_modal|1-501'); await page.type('#klN', '5000'); await page.click('#klSave');
+  ok((await teks(page, '#klErr')).includes('Nama barang wajib'), 'barang modal tanpa nama ditolak');
+  await page.selectOption('#klJenis', 'bon_keluar|*'); await page.selectOption('#klBon', '__baru');
+  await page.fill('#klBonBaru', 'Mang Dedi'); await page.selectOption('#klDari', '1-101');
+  await page.fill('#klN', ''); await page.type('#klN', '100000'); await page.click('#klSave');
+  await tungguTeks(page, '#hList', 'Bon Mang Dedi');
+  await page.waitForFunction(() => !document.querySelector('#hList .wait'));
+  await tungguTeks(page, '#hKas', 'Rp400.000');
+  ok(true, 'bon orang baru (Mang Dedi) Rp100.000 dari dalem, dalem jadi Rp400.000');
 
-  // Hitung uang malam
-  await page.click('#bHitung');
-  await page.click('#hgSesi [data-v=malam]');
-  await page.waitForSelector('#hgIsi [data-a="1-101"] [data-f]');
-  await page.waitForFunction(() => document.querySelector('#hgIsi').innerText.includes('buku Rp1.350.000'));
-  await page.type('#hgIsi [data-a="1-101"] [data-f]', '1335000');
-  await page.type('#hgIsi [data-a="1-102"] [data-f]', '10000000');
-  await page.type('#hgIsi [data-a="1-103"] [data-f]', '70000000');
-  await page.type('#hgIsi [data-a="1-104"] [data-f]', '0');
-  ok((await teks(page, '#hgIsi [data-a="1-101"] [data-s]')).includes('Kurang Rp15.000'), 'selisih kurang Rp15.000 terlihat sebelum simpan');
-  await page.screenshot({ path: SHOT + '/3-hitung.png' });
-  await page.click('#hgSave');
-  ok((await teks(page, '#hgErr')).includes('wajib diisi'), 'selisih ≥ Rp10.000 tanpa keterangan ditolak');
-  await page.fill('#hgIsi [data-a="1-101"] [data-k]', 'Kembalian salah');
-  await page.click('#hgSave');
-  await page.waitForSelector('#ovHitung.on', { state: 'detached' });
-  await tungguTeks(page, '#hKas', 'selisih −Rp15.000');
-  ok((await teks(page, '#hKas')).includes('✓ cocok'), 'brankas & ATM cocok, dalem selisih −Rp15.000');
-
-  // Tutup hari (normal) → app langsung pindah ke hari berikutnya
-  await page.click('#bTutup'); await page.waitForSelector('#ovTutup.on');
-  ok(await page.locator('#ttOpsi [data-m=libur]').isDisabled(), 'libur tidak bisa dipilih kalau hari ada catatan');
-  ok(await page.locator('#ttOpsi [data-m=normal].on').count() === 1, 'semua uang sudah dihitung → tutup normal terpilih');
-  await page.click('#ttBtn'); await page.click('#ttBtn');
-  await tungguTeks(page, '#dTxt', 'Rabu, 21 Oktober 2026');
-  ok(true, 'setelah ditutup langsung pindah ke 21 Oktober');
-  await page.click('#dPrev'); await tungguTeks(page, '#dTxt', 'Selasa, 20 Oktober 2026');
-  await tungguTeks(page, '#dStat', 'Ditutup');
-  ok(await page.isDisabled('#bCatat'), 'hari ditutup → tombol catat mati');
-  await page.screenshot({ path: SHOT + '/1-hari.png', fullPage: true });
-
-  // Koreksi catatan di hari yang sudah ditutup
-  await page.locator('#hList [data-j]', { hasText: 'Saldo awal' }).click();
-  ok(await page.locator('#dtKor').isHidden(), 'saldo awal tidak bisa dibatalkan dari layar');
-  await page.click('#ovDet [data-close]');
-  await page.locator('#hList [data-j]', { hasText: 'Penjualan' }).click();
-  await page.waitForSelector('#dtKor:not([hidden])');
-  const hariIni = await page.evaluate(() => tglPanjang(today()));
-  ok((await teks(page, '#dtKorTgl')).includes(hariIni), 'koreksi hari tertutup diberi tanggal hari ini (' + hariIni + ')');
-  await page.fill('#dtAlasan', 'Salah sektor'); await page.click('#dtKorBtn'); await page.click('#dtKorBtn');
-  await tungguTeks(page, '#toast', 'Koreksi dibuat');
-  await page.waitForFunction(() => !document.querySelector('#netTxt').innerText.includes('belum terkirim'), null, { timeout: 8000 });
-  ok(true, 'koreksi terkirim');
-
-  // Offline: catat di HP, terkirim saat online
-  await page.click('#dNext'); await tungguTeks(page, '#dTxt', 'Rabu, 21 Oktober 2026');
-  await page.waitForFunction(() => !document.querySelector('#bCatat').disabled);
+  // Offline: pengeluaran disimpan di HP, terkirim saat online
   await ctx.setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await page.click('#bCatat'); await page.click('#cSesi [data-v=pagi]'); await page.click('[data-k=jual_manual]');
-  await page.selectOption('#cK', '4-111'); await page.selectOption('#cD', '1-101'); await page.type('#cN', '250000'); await page.click('#cSave');
+  await page.click('#bKeluar'); await page.selectOption('#klJenis', 'prive|3-201'); await page.type('#klN', '50000'); await page.click('#klSave');
   await tungguTeks(page, '#hList', 'Belum terkirim');
   await tungguTeks(page, '#netTxt', 'Offline · 1 belum terkirim');
   ok(true, 'offline: catatan disimpan di HP');
   await ctx.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForFunction(() => document.querySelector('#netTxt').innerText === 'Online', null, { timeout: 8000 });
-  await page.waitForFunction(() => !document.querySelector('#hList .wait') && document.querySelector('#hList').innerText.includes('Rp250.000'), null, { timeout: 8000 });
-  ok(true, 'online lagi: catatan terkirim otomatis');
+  await page.waitForFunction(() => !document.querySelector('#hList .wait') && document.querySelector('#hList').innerText.includes('Rp50.000'), null, { timeout: 8000 });
+  await tungguTeks(page, '#hKas', 'Rp11.000.000');
+  ok(true, 'online lagi: setoran ndalem terkirim, brankas Rp11.000.000');
 
-  // Mode input ulang: 21 Okt ditutup tanpa hitung uang, diberi tanda data tidak lengkap
-  await page.click('#bTutup'); await page.waitForSelector('#ovTutup.on');
-  ok(await page.locator('#ttOpsi [data-m=normal]').isDisabled(), 'tutup normal mati kalau uang belum dihitung');
-  await page.click('#ttOpsi [data-m=tidak_lengkap]');
-  await page.click('#ttBtn');
-  ok((await teks(page, '#ttErr')).includes('Alasan wajib'), 'tutup data tidak lengkap tanpa alasan ditolak');
-  await page.fill('#ttAlasan', 'Uang tidak dihitung'); await page.click('#ttBtn'); await page.click('#ttBtn');
-  await tungguTeks(page, '#dTxt', 'Kamis, 22 Oktober 2026');
-  await page.click('#dPrev'); await tungguTeks(page, '#dStat', 'data tidak lengkap');
-  await tungguTeks(page, '#hBanner', 'Uang tidak dihitung');
-  ok((await teks(page, '#hBanner')).includes('Tidak dihitung: Kas dalem, Kas brankas, Bank (ATM), Kas laci'), 'hari diberi tanda & daftar uang yang tidak dihitung');
-  ok(await page.isDisabled('#bCatat'), 'hari data tidak lengkap juga terkunci');
-  await page.screenshot({ path: SHOT + '/5-tidak-lengkap.png', fullPage: true });
+  // Hitung uang malam → selisih otomatis → hari ditutup otomatis
+  await page.click('#bHitung');
+  await page.waitForSelector('#hgIsi [data-a="1-101"] [data-f]');
+  ok(await page.locator('#hgSesi').isHidden(), 'hitung uang hanya malam (tanpa pilihan sesi)');
+  await page.waitForFunction(() => document.querySelector('#hgIsi').innerText.includes('buku Rp400.000'));
+  await page.type('#hgIsi [data-a="1-102"] [data-f]', '10985000');
+  ok((await teks(page, '#hgTot')).includes('Baru 1 dari 4'), 'belum semua diisi → belum ditutup');
+  await page.type('#hgIsi [data-a="1-103"] [data-f]', '70300000');
+  await page.type('#hgIsi [data-a="1-101"] [data-f]', '400000');
+  await page.type('#hgIsi [data-a="1-104"] [data-f]', '0');
+  ok((await teks(page, '#hgIsi [data-a="1-102"] [data-s]')).includes('Kurang Rp15.000'), 'selisih brankas kurang Rp15.000 terlihat sebelum simpan');
+  ok((await teks(page, '#hgTot')).includes('Kurang Rp15.000') && (await teks(page, '#hgSave')) === 'Simpan & tutup hari', 'selisih total tampil, tombol jadi Simpan & tutup hari');
+  await page.screenshot({ path: SHOT + '/4-hitung.png' });
+  await page.click('#hgSave');
+  ok((await teks(page, '#hgErr')).includes('wajib diisi'), 'selisih ≥ Rp10.000 tanpa keterangan ditolak');
+  await page.fill('#hgIsi [data-a="1-102"] [data-k]', 'Kembalian salah');
+  await page.click('#hgSave');
+  await tungguTeks(page, '#toast', 'hari ditutup');
+  await tungguTeks(page, '#dStat', 'Ditutup');
+  await tungguTeks(page, '#hKas', 'Selisih hari ini');
+  ok((await teks(page, '#hKas')).includes('Kurang Rp15.000'), 'hari ditutup otomatis, selisih hari ini Kurang Rp15.000');
+  ok(await page.isDisabled('#bJual') && await page.isDisabled('#bKeluar'), 'hari ditutup → tombol input mati');
+  await page.screenshot({ path: SHOT + '/1-hari.png', fullPage: true });
 
-  // Libur / opname beberapa hari sekaligus: 22–24 Okt
-  await page.click('#dNext'); await tungguTeks(page, '#dTxt', 'Kamis, 22 Oktober 2026');
-  await page.waitForFunction(() => !document.querySelector('#bTutup').disabled);
-  await page.click('#bTutup'); await page.waitForSelector('#ovTutup.on');
-  await page.click('#ttOpsi [data-m=libur]');
-  await page.fill('#ttSampai', '2026-10-24'); await page.fill('#ttAlasan', 'Opname');
-  await page.click('#ttBtn');
-  ok((await teks(page, '#ttBtn')).includes('Yakin tutup 3 hari'), 'konfirmasi menyebut jumlah hari libur');
-  await page.click('#ttBtn');
-  await tungguTeks(page, '#dTxt', 'Minggu, 25 Oktober 2026');
-  await page.click('#dPrev'); await tungguTeks(page, '#dStat', 'Libur / opname');
-  await tungguTeks(page, '#hBanner', 'Opname');
-  ok(true, '22–24 Oktober tertutup sebagai libur, lanjut ke 25 Oktober');
+  // Koreksi catatan di hari yang sudah ditutup
+  await page.locator('#hList [data-j]', { hasText: 'Saldo awal' }).click();
+  ok(await page.locator('#dtKor').isHidden(), 'saldo awal tidak bisa dibatalkan dari layar');
+  await page.click('#ovDet [data-close]');
+  await page.locator('#hList [data-j]', { hasText: 'Token listrik' }).click();
+  await page.waitForSelector('#dtKor:not([hidden])');
+  ok((await teks(page, '#dtKorTgl')).includes(hariIni), 'koreksi diberi tanggal hari ini');
+  await page.click('#ovDet [data-close]');
 
   // Margin perkiraan (admin utama)
   await page.click('nav [data-t=atur]');
@@ -176,41 +148,38 @@ async function tungguTeks(page, sel, isi) {
   await page.click('#mgBtn'); await tungguTeks(page, '#toast', 'Margin disimpan');
   ok(true, 'margin Parfum 25,5% & Altul 30% disimpan, Al-Qur\'an kosong');
 
-  // Rekap bulanan Oktober
+  // Rekap bulan ini
   await page.click('nav [data-t=rekap]');
-  await page.click('#rkPrev'); await page.click('#rkPrev');
-  await tungguTeks(page, '#rkBln', 'Oktober 2026');
   await tungguTeks(page, '#rkIsi', 'Ditutup lengkap');
   const rk = await teks(page, '#rkIsi');
-  ok(/Ditutup lengkap\s+1 hari/.test(rk) && /tidak lengkap\s+1 hari/.test(rk) && /Libur \/ opname\s+3 hari/.test(rk) && /Belum ditutup\s+7 hari/.test(rk), 'rekap: 1 lengkap, 1 tidak lengkap, 3 libur, 7 belum ditutup');
-  ok(/Penjualan Parfum ecer\s+Rp1\.000\.000/.test(rk) && /Penjualan Altul ecer\s+Rp250\.000/.test(rk) && rk.includes('Rp1.250.000'), 'penjualan Oktober Rp1.250.000 per akun');
+  ok(/Ditutup lengkap\s+1 hari/.test(rk), 'rekap: 1 hari ditutup lengkap');
+  ok(/Penjualan Parfum ecer\s+Rp1\.000\.000/.test(rk) && /Penjualan Altul grosir\s+Rp500\.000/.test(rk) && rk.includes('Rp1.500.000'), 'penjualan Rp1.500.000 per akun');
   ok(/Listrik\s+Rp150\.000/.test(rk), 'biaya listrik Rp150.000');
-  ok(/masa data tidak lengkap[^\n]*\s+Rp15\.000/.test(rk), 'selisih masa input ulang dipisah (Rp15.000)');
-  ok(rk.includes('1 hari ditutup dengan data tidak lengkap'), 'peringatan bulan ada data tidak lengkap');
-  ok(/Parfum · margin 25,5%\s+Rp255\.000/.test(rk) && /Altul · margin 30%\s+Rp75\.000/.test(rk) && /Al-Qur'an · margin belum diisi\s+—/.test(rk), 'laba perkiraan = jualan × margin per sektor');
-  ok(rk.includes('Bukan hasil opname'), 'laba perkiraan diberi keterangan bukan hasil opname');
+  ok(/Selisih kas harian[^\n]*\s+Rp15\.000/.test(rk), 'selisih kas harian Rp15.000');
+  ok(/Parfum · margin 25,5%\s+Rp255\.000/.test(rk) && /Altul · margin 30%\s+Rp150\.000/.test(rk) && /Al-Qur'an · margin belum diisi\s+—/.test(rk), 'laba perkiraan = jualan × margin per sektor');
   await page.screenshot({ path: SHOT + '/6-rekap.png', fullPage: true });
+  const bln = await page.evaluate(() => BLN);
   const [dl1] = await Promise.all([page.waitForEvent('download'), page.click('#rkCsvRekap')]);
   const csv1 = require('fs').readFileSync(await dl1.path(), 'utf8');
-  ok(dl1.suggestedFilename() === 'rekap-kas-2026-10.csv' && csv1.charCodeAt(0) === 0xfeff && csv1.includes('Penjualan;Penjualan Parfum ecer;1000000;Rp'), 'unduh rekap CSV (Excel, titik koma, angka utuh)');
-  ok(csv1.includes('Laba kotor perkiraan;Parfum · margin 25,5%;255000;Rp'), 'laba perkiraan ikut di CSV');
+  ok(dl1.suggestedFilename() === 'rekap-kas-' + bln + '.csv' && csv1.charCodeAt(0) === 0xfeff && csv1.includes('Penjualan;Penjualan Parfum ecer;1000000;Rp'), 'unduh rekap CSV (Excel, titik koma, angka utuh)');
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#rkCsvBuku')]);
   const csv2 = require('fs').readFileSync(await dl2.path(), 'utf8').trim().split('\r\n');
-  ok(dl2.suggestedFilename() === 'buku-kas-2026-10.csv' && csv2[0].includes('Tanggal;Sesi;No') && csv2.some(l => l.includes('Token listrik')), 'unduh buku harian CSV (' + (csv2.length - 1) + ' baris)');
+  ok(csv2[0].includes('Tanggal;Sesi;No') && csv2.some(l => l.includes('Token listrik')), 'unduh buku harian CSV (' + (csv2.length - 1) + ' baris)');
 
   // Bon
   await page.click('nav [data-t=bon]');
   await tungguTeks(page, '#bonIsi', 'Bon Ibu');
   ok((await teks(page, '#bonIsi')).includes('Rp2.000.000'), 'saldo bon Ibu Rp2.000.000');
-  await page.click('#bonIsi [data-a="1-314"]'); await tungguTeks(page, '#rwIsi', 'Saldo awal');
-  ok(true, 'riwayat bon terbuka');
+  ok((await teks(page, '#bonIsi')).includes('Bon Pak Ujang') && (await teks(page, '#bonIsi')).includes('Bon Mang Dedi'), 'orang baru dari saldo awal & pengeluaran muncul di Bon');
+  await page.click('#bonIsi [data-a="1-320"]'); await tungguTeks(page, '#rwIsi', 'Saldo awal');
+  ok(true, 'riwayat bon Pak Ujang terbuka');
   await page.click('#ovRiw [data-close]');
 
   // Saldo
   await page.click('nav [data-t=saldo]');
   await tungguTeks(page, '#saldoIsi', 'Buku seimbang');
   ok(true, 'neraca: buku seimbang');
-  ok((await teks(page, '#saldoIsi')).includes('stok awal + belanja, belum dikurangi jualan'), 'persediaan diberi label bukan stok asli');
+  ok((await teks(page, '#saldoIsi')).includes('stok lama tidak dicatat'), 'persediaan diberi keterangan bukan stok asli');
   await page.screenshot({ path: SHOT + '/4-saldo.png' });
 
   // Tidak ada angka singkatan (rb/jt/k)
@@ -227,7 +196,7 @@ async function tungguTeks(page, sel, isi) {
   ok(await p2.locator('#hActs').isHidden(), 'Kiai tidak melihat tombol catat/hitung/tutup');
   await p2.click('nav [data-t=saldo]'); await tungguTeks(p2, '#saldoIsi', 'Buku seimbang');
   ok(true, 'Kiai bisa melihat neraca');
-  await p2.click('nav [data-t=rekap]'); await p2.click('#rkPrev'); await p2.click('#rkPrev');
+  await p2.click('nav [data-t=rekap]');
   await tungguTeks(p2, '#rkIsi', 'Penjualan Parfum ecer');
   ok(true, 'Kiai bisa melihat rekap bulanan');
   await tungguTeks(p2, '#rkIsi', 'margin 25,5%');
