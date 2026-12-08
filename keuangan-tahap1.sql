@@ -206,7 +206,8 @@ insert into keuangan.jenis (kode, nama, debit, kredit, manual) values
   ('bayar_piutang',  'Pelanggan bayar piutang',     '{kas}',                    '{piutang}',         true),
   ('barang_rusak',   'Barang rusak / BS',           '{bs}',                     '{persediaan}',      true),
   ('selisih_kas',    'Selisih hitung uang',         '{kas,selisih_kas}',        '{kas,selisih_kas}', false),
-  ('koreksi',        'Koreksi',                     '{*}',                      '{*}',               true)
+  ('koreksi',        'Koreksi',                     '{*}',                      '{*}',               true),
+  ('bon_awal',       'Bon lama (belum tercatat)',   '{bon}',                    '{modal}',           true)
 on conflict (kode) do nothing;
 -- Bayar zakat boleh melunasi Hutang zakat (zakat SHU yang sudah dicadangkan di neraca saldo awal).
 update keuangan.jenis set debit = '{zakat,hutang_zakat}' where kode = 'zakat' and debit <> '{zakat,hutang_zakat}';
@@ -791,6 +792,30 @@ begin
   return v_hasil || jsonb_build_object('tanggal', v_tgl, 'modal', v_total);
 end $$;
 
+-- Ringkasan per hari untuk grafik: jualan per sektor, belanja barang, biaya toko (bersih, termasuk koreksi).
+create or replace function keuangan.ringkasan_harian(p_dari date, p_sampai date)
+returns table (tanggal date, parfum bigint, altul bigint, quran bigint, belanja bigint, biaya bigint)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  if coalesce(keuangan.peran_saya(), '') not in ('admin','cadangan','kiai') then
+    raise exception 'Tidak punya izin';
+  end if;
+  if p_sampai - p_dari > 400 then raise exception 'Rentang maksimal 400 hari'; end if;
+  return query
+    select d::date,
+      coalesce(sum(b.kredit - b.debit) filter (where a.golongan = 'penjualan' and a.sektor = 'parfum'), 0)::bigint,
+      coalesce(sum(b.kredit - b.debit) filter (where a.golongan = 'penjualan' and a.sektor = 'altul'), 0)::bigint,
+      coalesce(sum(b.kredit - b.debit) filter (where a.golongan = 'penjualan' and a.sektor = 'quran'), 0)::bigint,
+      coalesce(sum(b.debit - b.kredit) filter (where a.golongan = 'persediaan' and j.jenis in ('belanja_barang','belanja_tempo','koreksi')), 0)::bigint,
+      coalesce(sum(b.debit - b.kredit) filter (where a.kelompok = 'beban'), 0)::bigint
+    from generate_series(p_dari::timestamp, p_sampai::timestamp, interval '1 day') d
+    left join keuangan.jurnal j on j.tanggal = d::date and j.jenis <> 'saldo_awal'
+    left join keuangan.jurnal_baris b on b.jurnal_id = j.id
+    left join keuangan.akun a on a.kode = b.akun
+    group by d order by d;
+end $$;
+
 -- ───────────────────────── Tampilan untuk aplikasi ─────────────────────────
 
 create or replace view keuangan.v_saldo_akun with (security_invoker = true) as
@@ -847,3 +872,4 @@ grant execute on function keuangan.mutasi_periode(date, date)                   
 grant execute on function keuangan.atur_margin(numeric, numeric, numeric)              to authenticated;
 grant execute on function keuangan.tambah_bon(text)                                    to authenticated;
 grant execute on function keuangan.mulai_buku(uuid, jsonb, jsonb)                      to authenticated;
+grant execute on function keuangan.ringkasan_harian(date, date)                         to authenticated;

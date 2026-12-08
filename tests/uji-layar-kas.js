@@ -68,12 +68,21 @@ async function tungguTeks(page, sel, isi) {
   await page.waitForFunction(() => !document.querySelector('#hList .wait') && document.querySelector('#hList').innerText.includes('Rp1.500.000'), null, { timeout: 8000 });
   await tungguTeks(page, '#hKas', 'Rp11.200.000'); await tungguTeks(page, '#hKas', 'Rp70.300.000');
   ok(true, 'jualan tercatat: brankas Rp11.200.000, ATM Rp70.300.000');
+  await tungguTeks(page, '#hStat', 'Rp1.500.000');
+  ok(true, 'kartu ringkas: jualan hari ini Rp1.500.000');
+  await tungguTeks(page, '#hKas .big', 'Rp82.000.000');
+  ok(true, 'total uang besar di beranda Rp82.000.000');
+  await page.waitForSelector('#hTren svg polyline');
+  ok((await teks(page, '#hTren')).includes('Jualan 30 hari'), 'grafik garis jualan 30 hari tampil');
   await page.click('#bJual'); await page.type('#jlIsi [data-jl="4-101"]', '1000'); await page.type('#jlAtm', '5000'); await page.click('#jlSave');
   ok((await teks(page, '#jlErr')).includes('tidak boleh lebih'), 'uang ATM lebih dari jualan ditolak');
   await page.click('#ovJual [data-close]');
 
   // Pengeluaran: listrik dari brankas, barang modal wajib nama, bon orang baru dari dalem
-  await page.click('#bKeluar'); await page.waitForSelector('#ovKeluar.on');
+  await page.click('#bPlus'); await page.waitForSelector('#ovPlus.on');
+  await page.screenshot({ path: SHOT + '/7-menu-catat.png' });
+  await page.click('#ovPlus [data-pl=bKeluar]'); await page.waitForSelector('#ovKeluar.on');
+  ok(true, 'tombol + di tengah membuka menu catat → pengeluaran');
   await page.selectOption('#klJenis', 'biaya|6-102'); await page.type('#klN', '150000'); await page.fill('#klKet', 'Token listrik');
   ok((await page.inputValue('#klDari')) === '1-102', 'dibayar dari brankas (bawaan)');
   await page.screenshot({ path: SHOT + '/3-pengeluaran.png' });
@@ -91,6 +100,21 @@ async function tungguTeks(page, sel, isi) {
   await page.waitForFunction(() => !document.querySelector('#hList .wait'));
   await tungguTeks(page, '#hKas', 'Rp400.000');
   ok(true, 'bon orang baru (Mang Dedi) Rp100.000 dari dalem, dalem jadi Rp400.000');
+
+  // Bon lama yang belum tercatat (sebelum hari ditutup)
+  await page.click('nav [data-t=bon]'); await page.waitForSelector('#bBonLama:not([hidden])');
+  await page.click('#bBonLama'); await page.waitForSelector('#ovBonLama.on');
+  await page.fill('#blIsi [data-bln]', 'Ibu'); await page.fill('#blIsi [data-blv]', '500000'); await page.dispatchEvent('#blIsi [data-blv]', 'input');
+  await page.click('#blTambah');
+  await page.locator('#blIsi [data-bln]').nth(1).fill('Bu Siti'); await page.locator('#blIsi [data-blv]').nth(1).fill('200000'); await page.locator('#blIsi [data-blv]').nth(1).dispatchEvent('input');
+  ok((await teks(page, '#blTot')).includes('Rp700.000'), 'total bon lama Rp700.000');
+  await page.click('#blSave'); await page.click('#blSave');
+  await tungguTeks(page, '#toast', 'Bon lama Rp700.000 tersimpan');
+  await tungguTeks(page, '#bonIsi', 'Bon Bu Siti');
+  ok((await teks(page, '#bonIsi')).includes('Rp2.500.000'), 'bon Ibu jadi Rp2.500.000, orang baru Bu Siti masuk');
+  await page.click('nav [data-t=hari]');
+  await tungguTeks(page, '#hKas .big', 'Rp81.750.000');
+  ok(true, 'bon lama tidak mengubah uang kas');
 
   // Offline: pengeluaran disimpan di HP, terkirim saat online
   await ctx.setOffline(true);
@@ -125,10 +149,13 @@ async function tungguTeks(page, sel, isi) {
   await page.click('#hgSave');
   await tungguTeks(page, '#toast', 'hari ditutup');
   await tungguTeks(page, '#dStat', 'Ditutup');
-  await tungguTeks(page, '#hKas', 'Selisih hari ini');
-  ok((await teks(page, '#hKas')).includes('Kurang Rp15.000'), 'hari ditutup otomatis, selisih hari ini Kurang Rp15.000');
+  await tungguTeks(page, '#hStat', '−Rp15.000');
+  ok((await teks(page, '#hKas')).includes('selisih −Rp15.000'), 'hari ditutup otomatis, selisih −Rp15.000 di kartu & di brankas');
   ok(await page.isDisabled('#bJual') && await page.isDisabled('#bKeluar'), 'hari ditutup → tombol input mati');
   await page.screenshot({ path: SHOT + '/1-hari.png', fullPage: true });
+  ok(!(await page.locator('#bWa').isHidden()), 'tombol kirim ringkasan WhatsApp tampil');
+  const wa = await page.evaluate(() => teksWa());
+  ok(wa.includes('Jualan: Rp1.500.000') && wa.includes('Selisih hitung uang: kurang Rp15.000') && wa.includes('Status: Ditutup'), 'teks ringkasan WhatsApp lengkap');
 
   // Koreksi catatan di hari yang sudah ditutup
   await page.locator('#hList [data-j]', { hasText: 'Saldo awal' }).click();
@@ -152,6 +179,10 @@ async function tungguTeks(page, sel, isi) {
   await page.click('nav [data-t=rekap]');
   await tungguTeks(page, '#rkIsi', 'Ditutup lengkap');
   const rk = await teks(page, '#rkIsi');
+  await page.waitForSelector('#rkGraf .donut svg circle');
+  const gr = await teks(page, '#rkGraf');
+  ok(gr.includes('Jualan per sektor') && /Parfum\s+67%/.test(gr) && /Altul\s+33%/.test(gr), 'donat jualan per sektor: Parfum 67%, Altul 33%');
+  ok(gr.includes('Uang keluar') && gr.includes('Jualan vs belanja per minggu'), 'donat uang keluar & batang mingguan tampil');
   ok(/Ditutup lengkap\s+1 hari/.test(rk), 'rekap: 1 hari ditutup lengkap');
   ok(/Penjualan Parfum ecer\s+Rp1\.000\.000/.test(rk) && /Penjualan Altul grosir\s+Rp500\.000/.test(rk) && rk.includes('Rp1.500.000'), 'penjualan Rp1.500.000 per akun');
   ok(/Listrik\s+Rp150\.000/.test(rk), 'biaya listrik Rp150.000');
@@ -169,14 +200,14 @@ async function tungguTeks(page, sel, isi) {
   // Bon
   await page.click('nav [data-t=bon]');
   await tungguTeks(page, '#bonIsi', 'Bon Ibu');
-  ok((await teks(page, '#bonIsi')).includes('Rp2.000.000'), 'saldo bon Ibu Rp2.000.000');
+  ok((await teks(page, '#bonIsi')).includes('Rp2.500.000'), 'saldo bon Ibu Rp2.500.000');
   ok((await teks(page, '#bonIsi')).includes('Bon Pak Ujang') && (await teks(page, '#bonIsi')).includes('Bon Mang Dedi'), 'orang baru dari saldo awal & pengeluaran muncul di Bon');
   await page.click('#bonIsi [data-a="1-320"]'); await tungguTeks(page, '#rwIsi', 'Saldo awal');
   ok(true, 'riwayat bon Pak Ujang terbuka');
   await page.click('#ovRiw [data-close]');
 
   // Saldo
-  await page.click('nav [data-t=saldo]');
+  await page.click('nav [data-t=rekap]'); await page.click('#t-rekap .lpseg [data-lp=saldo]');
   await tungguTeks(page, '#saldoIsi', 'Buku seimbang');
   ok(true, 'neraca: buku seimbang');
   ok((await teks(page, '#saldoIsi')).includes('stok lama tidak dicatat'), 'persediaan diberi keterangan bukan stok asli');
@@ -184,7 +215,8 @@ async function tungguTeks(page, sel, isi) {
 
   // Tidak ada angka singkatan (rb/jt/k)
   let semua = '';
-  for (const t of ['hari', 'bon', 'rekap', 'saldo', 'atur']) { await page.click(`nav [data-t=${t}]`); semua += await page.locator('body').innerText(); }
+  for (const t of ['hari', 'bon', 'rekap', 'atur']) { await page.click(`nav [data-t=${t}]`); semua += await page.locator('body').innerText(); }
+  await page.click('nav [data-t=rekap]'); await page.click('#t-rekap .lpseg [data-lp=saldo]'); semua += await page.locator('body').innerText();
   ok(!/\d\s?(rb|ribu|jt|juta|k)\b/i.test(semua), 'tidak ada angka disingkat (rb/jt/k)');
 
   // Kiai: hanya lihat
@@ -194,7 +226,8 @@ async function tungguTeks(page, sel, isi) {
   await login(p2, 'kiai@contoh');
   await tungguTeks(p2, '#hdrSub', 'Kiai · kiai');
   ok(await p2.locator('#hActs').isHidden(), 'Kiai tidak melihat tombol catat/hitung/tutup');
-  await p2.click('nav [data-t=saldo]'); await tungguTeks(p2, '#saldoIsi', 'Buku seimbang');
+  ok(await p2.locator('#bPlus').isHidden(), 'Kiai tidak melihat tombol + catat');
+  await p2.click('nav [data-t=rekap]'); await p2.click('#t-rekap .lpseg [data-lp=saldo]'); await tungguTeks(p2, '#saldoIsi', 'Buku seimbang');
   ok(true, 'Kiai bisa melihat neraca');
   await p2.click('nav [data-t=rekap]');
   await tungguTeks(p2, '#rkIsi', 'Penjualan Parfum ecer');
