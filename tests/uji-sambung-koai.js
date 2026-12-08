@@ -33,7 +33,7 @@ const tunggu = async (f, ms = 10000) => { const t = Date.now(); while (Date.now(
   const errs = [];
 
   // 1) Admin: sambungan Tagihan di HP yang sama → Buku Kas langsung ikut tersambung & mengirim sendiri
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const ctx = await browser.newContext({ timezoneId: 'Asia/Jakarta', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   await ctx.addInitScript(([url, tok]) => { if (!localStorage.getItem('abw_tagihan_v1_abai')) localStorage.setItem('abw_tagihan_v1_abai', JSON.stringify({ url, tok })); }, [KO, TOKEN]);
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(e.message));
@@ -74,7 +74,7 @@ const tunggu = async (f, ms = 10000) => { const t = Date.now(); while (Date.now(
   await ctx.close();
 
   // 5) Kiai: boleh membaca ringkasan → boleh mengirim. 6) Kasir (kalau ada di data uji): tidak mengirim
-  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctx2 = await browser.newContext({ timezoneId: 'Asia/Jakarta', viewport: { width: 390, height: 844 } });
   await ctx2.addInitScript(([url, tok]) => localStorage.setItem('abw_kas_v1_koai', JSON.stringify({ url, tok })), [KO, TOKEN]);
   const p2 = await ctx2.newPage(); p2.on('pageerror', e => errs.push(e.message));
   const n3 = masuk.length;

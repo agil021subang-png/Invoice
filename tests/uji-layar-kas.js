@@ -21,7 +21,7 @@ async function tungguTeks(page, sel, isi) {
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, acceptDownloads: true });
+  const ctx = await browser.newContext({ timezoneId: 'Asia/Jakarta', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, acceptDownloads: true });
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', e => errs.push(e.message));
@@ -95,7 +95,9 @@ async function tungguTeks(page, sel, isi) {
   ok((await teks(page, '#klErr')).includes('Nama barang wajib'), 'barang modal tanpa nama ditolak');
   await page.selectOption('#klJenis', 'bon_keluar|*'); await page.selectOption('#klBon', '__baru');
   await page.fill('#klBonBaru', 'Mang Dedi'); await page.selectOption('#klDari', '1-101');
-  await page.fill('#klN', ''); await page.type('#klN', '100000'); await page.click('#klSave');
+  await page.fill('#klN', ''); await page.type('#klN', '100000'); await page.fill('#klKet', ''); await page.click('#klSave');
+  ok((await teks(page, '#klErr')).includes('Untuk apa wajib'), 'bon tanpa keterangan ditolak (keterangan wajib)');
+  await page.fill('#klKet', 'beras'); await page.click('#klSave');
   await tungguTeks(page, '#hList', 'Bon Mang Dedi');
   await page.waitForFunction(() => !document.querySelector('#hList .wait'));
   await tungguTeks(page, '#hKas', 'Rp400.000');
@@ -137,7 +139,12 @@ async function tungguTeks(page, sel, isi) {
   await page.click('#bonIsi [data-a]:has-text("Bon Kak Titi")'); await tungguTeks(page, '#rwIsi', 'Pisah bon dari Bon Ibu');
   const [dl0] = await Promise.all([page.waitForEvent('download'), page.click('#rwCsv')]);
   const csv0 = require('fs').readFileSync(await dl0.path(), 'utf8');
-  ok(dl0.suggestedFilename() === 'riwayat-bon-kak-titi.csv' && csv0.includes('Pisah / pindah bon;Pisah bon dari Bon Ibu;200000;0'), 'unduh riwayat per bon (Kak Titi) ke Excel');
+  ok(dl0.suggestedFilename() === 'rincian-bon-kak-titi.csv' && csv0.includes('Pisah / pindah bon;Pisah bon dari Bon Ibu;200000;0;200000'), 'unduh rincian per bon (Kak Titi) ke Excel, dengan kolom sisa');
+  ok(/sisa Rp200\.000/.test(await teks(page, '#rwIsi')) && /Sisa\s+Rp200\.000/.test(await teks(page, '#rwIsi')), 'rincian bon: saldo berjalan per catatan + sisa');
+  await page.evaluate(() => { window.__wa = null; window.open = u => { window.__wa = u; return null } });
+  await page.click('#rwWa');
+  const wa0 = decodeURIComponent(await page.evaluate(() => window.__wa || ''));
+  ok(wa0.includes('Rincian Bon Kak Titi') && wa0.includes('Pisah bon dari Bon Ibu') && wa0.includes('Sisa: Rp200.000'), 'kirim rincian bon lewat WA: tanggal, keterangan, sisa');
   await page.click('#ovRiw [data-close]');
 
   // Hutang supplier & piutang pelanggan (gabungan app Tagihan) di tab Bon
@@ -241,6 +248,20 @@ async function tungguTeks(page, sel, isi) {
   ok(/Selisih kas harian[^\n]*\s+Rp15\.000/.test(rk), 'selisih kas harian Rp15.000');
   ok(/Parfum · margin 25,5%\s+Rp255\.000/.test(rk) && /Altul · margin 30%\s+Rp150\.000/.test(rk) && /Al-Qur'an · margin belum diisi\s+—/.test(rk), 'laba perkiraan = jualan × margin per sektor');
   await page.screenshot({ path: SHOT + '/6-rekap.png', fullPage: true });
+  // Ketuk angka → rincian catatan (tanggal, keterangan, nominal) + kirim WA
+  await page.click('#rkIsi tr[data-rf]:has-text("Listrik")'); await page.waitForSelector('#ovRinci.on');
+  await tungguTeks(page, '#rcIsi', 'Token listrik');
+  const rc = await teks(page, '#rcIsi');
+  ok(/Total · 1 catatan\s+Rp150\.000/.test(rc) && rc.includes('Kas brankas'), 'ketuk biaya Listrik → rincian: Token listrik Rp150.000 dari Kas brankas');
+  await page.screenshot({ path: SHOT + '/6b-rincian.png' });
+  await page.evaluate(() => { window.__wa = null; window.open = u => { window.__wa = u; return null } });
+  await page.click('#rcWa');
+  const wa1 = decodeURIComponent(await page.evaluate(() => window.__wa || ''));
+  ok(wa1.includes('Listrik') && wa1.includes('Token listrik — Rp150.000') && wa1.includes('Total: Rp150.000'), 'kirim rincian pengeluaran lewat WA');
+  await page.click('#ovRinci [data-close]');
+  await page.click('#rkGraf .leg [data-rf]:has-text("Biaya toko")'); await tungguTeks(page, '#rcIsi', 'Token listrik');
+  ok(true, 'ketuk "Biaya toko" di donat → rincian');
+  await page.click('#ovRinci [data-close]');
   const bln = await page.evaluate(() => BLN);
   const [dl1] = await Promise.all([page.waitForEvent('download'), page.click('#rkCsvRekap')]);
   const csv1 = require('fs').readFileSync(await dl1.path(), 'utf8');
@@ -291,7 +312,7 @@ async function tungguTeks(page, sel, isi) {
   await page.setViewportSize({ width: 390, height: 844 });
 
   // Kiai: hanya lihat
-  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctx2 = await browser.newContext({ timezoneId: 'Asia/Jakarta', viewport: { width: 390, height: 844 } });
   const p2 = await ctx2.newPage();
   p2.on('pageerror', e => errs.push('kiai: ' + e.message));
   await login(p2, 'kiai@contoh');
