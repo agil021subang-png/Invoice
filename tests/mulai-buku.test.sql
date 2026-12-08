@@ -75,6 +75,16 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'malam', 'jual_manual', null,
   '[{"akun":"4-101","kredit":1000000},{"akun":"4-112","kredit":500000},{"akun":"1-102","debit":1200000},{"akun":"1-103","debit":300000}]');
 select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '1-102'), 11200000::bigint, 'brankas + jualan tunai');
+-- Bon lama yang belum tercatat: bon naik, modal naik
+select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'bon_awal', null,
+  '[{"akun":"1-321","debit":250000},{"akun":"3-101","kredit":250000}]');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '1-321'), 250000::bigint, 'bon lama Mang Dedi');
+select tes.gagal($$select keuangan.catat(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', 'bon_awal', null,
+  '[{"akun":"1-102","debit":1},{"akun":"3-101","kredit":1}]')$$, 'tidak boleh di sisi debit');
+-- Ringkasan harian untuk grafik
+select tes.sama((select parfum from keuangan.ringkasan_harian((now() at time zone 'Asia/Jakarta')::date, (now() at time zone 'Asia/Jakarta')::date)), 1000000::bigint, 'ringkasan: jualan parfum');
+select tes.sama((select altul from keuangan.ringkasan_harian((now() at time zone 'Asia/Jakarta')::date, (now() at time zone 'Asia/Jakarta')::date)), 500000::bigint, 'ringkasan: jualan altul');
+select tes.sama((select count(*) from keuangan.ringkasan_harian((now() at time zone 'Asia/Jakarta')::date - 6, (now() at time zone 'Asia/Jakarta')::date))::int, 7, 'ringkasan: satu baris per hari');
 reset role;
 select tes.sama((select selisih from keuangan.v_cek_buku), 0::bigint, 'buku seimbang');
 \echo 'SEMUA UJI MULAI BUKU LULUS'
