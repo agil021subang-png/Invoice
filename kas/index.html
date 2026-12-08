@@ -399,7 +399,7 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
 
 <script>
 'use strict';
-const APP_VER='kas-1.6';
+const APP_VER='kas-1.6.1';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -908,7 +908,10 @@ function renderBon(){const S=SALDO||C().saldo;
   $$('#bonIsi [data-a]').forEach(b=>b.onclick=()=>bukaRiwayat(b.dataset.a));
   $('#bBonLama').hidden=!(bisaCatat()&&C().adaSaldoAwal)}
 // Bon lama yang belum tercatat: bon naik, modal Kiai ikut naik, uang kas tidak berubah. Dicatat hari ini.
-$('#bBonLama').onclick=()=>{$('#blTgl').textContent='Dicatat hari ini, '+tglPanjang(today())+'. Saldo bon naik, modal Kiai ikut naik. Uang kas tidak berubah.';
+// Hari ini sudah ditutup? Bon lama tidak menahan tutup hari; isi besok.
+function hariIniTutup(){const d=C().days[today()];return !!(d&&d.hari&&d.hari.status==='ditutup')}
+$('#bBonLama').onclick=()=>{if(hariIniTutup())return toast('Hari ini sudah ditutup. Bon lama bisa diisi besok pagi.');
+  $('#blTgl').textContent='Dicatat hari ini, '+tglPanjang(today())+'. Saldo bon naik, modal Kiai ikut naik. Uang kas tidak berubah. Tidak menahan tutup hari: yang belum, isi lagi besok.';
   $('#blNama').innerHTML=(C().akun||[]).filter(a=>a.aktif&&a.golongan==='bon').map(a=>`<option value="${esc(a.nama.replace(/^Bon /,''))}">`).join('');
   $('#blIsi').innerHTML='';blBaris();$('#blErr').hidden=true;const b=$('#blSave');b.dataset.arm='';b.textContent='Simpan bon lama';blHitung();openOv('#ovBonLama')};
 function blBaris(){const d=document.createElement('div');d.className='rowk';
@@ -918,6 +921,7 @@ $('#blTambah').onclick=blBaris;
 function blHitung(){const t=$$('#blIsi [data-blv]').reduce((a,i)=>a+nilaiRp(i),0);$('#blTot').innerHTML=`<table class="tbl"><tr class="tot"><td>Total bon lama</td><td class="n">${rp(t)}</td></tr></table>`;return t}
 $('#blSave').onclick=async()=>{const err=t=>{$('#blErr').textContent=t;$('#blErr').hidden=false};$('#blErr').hidden=true;
   if(!online())return err('Butuh internet');
+  if(hariIniTutup())return err('Hari ini sudah ditutup. Isi bon lama besok pagi.');
   const rows=[],seen=new Set();
   for(const r of $$('#blIsi .rowk')){const nm=r.querySelector('[data-bln]').value.trim().replace(/\s+/g,' ').replace(/^bon\s+/i,''),n=nilaiRp(r.querySelector('[data-blv]'));
     if(!nm&&!n)continue;if(!nm)return err('Ada nominal tanpa nama');if(!n)return err('Bon '+nm+' belum diisi nominalnya');
