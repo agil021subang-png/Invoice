@@ -243,6 +243,15 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
         <p class="hint">Satu layar: uang brankas, ATM, dalem, laci, dan bon per orang. Pembukuan mulai hari ini. Hanya sekali.</p>
         <button class="btn pri wide" id="awalBtn">Isi saldo awal</button>
       </div>
+      <div class="card" id="koCard" style="margin-top:10px" hidden>
+        <b>Sambung ke KO AI</b>
+        <p class="hint">Ringkasan buku (jualan, belanja, biaya, saldo uang, bon, hari ditutup) dikirim otomatis ke KO AI tiap app ini dibuka. Token cuma bisa <b>mengirim</b>, tidak bisa membaca. Kalau app Tagihan di HP ini sudah tersambung, isiannya terisi sendiri.</p>
+        <div class="hint" id="koStat" style="font-weight:600"></div>
+        <label class="lb" for="koUrl">Alamat KO AI</label><input class="f" id="koUrl" placeholder="https://ab-ai-worker.xxx.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label class="lb" for="koTok">Token aplikasi (sama dengan di app Tagihan)</label><input class="f" id="koTok" type="password" placeholder="kosongkan kalau tidak diganti" autocomplete="off">
+        <button class="btn pri wide" id="koSave">Simpan &amp; kirim sekarang</button>
+        <button class="btn wide" id="koOff">Putuskan</button>
+      </div>
       <details class="card panduan" style="margin-top:10px"><summary><b>Panduan singkat</b></summary>
         <ol>
           <li><b>Jualan</b>: isi jualan per sektor (ecer / grosir) dan berapa yang masuk ATM. Sisanya dianggap uang tunai masuk brankas. Boleh beberapa kali sehari, boleh tanpa internet.</li>
@@ -401,7 +410,7 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
 
 <script>
 'use strict';
-const APP_VER='kas-1.7';
+const APP_VER='kas-1.8';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -490,7 +499,7 @@ async function segarkan(){
   memuat=(async()=>{do{muatLagi=false;
       try{if(!C().akun||!C().me)await muatMaster();if(C().me){await muatHari(TGL);muatTren()}}
       catch(e){if(!e.net)toast(pesan(e),4000)}
-    }while(muatLagi&&online())})().finally(()=>{memuat=null;renderAll()});
+    }while(muatLagi&&online())})().finally(()=>{memuat=null;renderAll();koJadwal()});
   return memuat}
 
 // ───── Antrean kirim (offline) ─────
@@ -1096,7 +1105,56 @@ function renderAtur(){const on=!!ST.sy.refresh;$('#aturLogin').hidden=on;$('#atu
     if(!$('#lgUrl').value)$('#lgUrl').value=ST.sy.url||t.url||'';if(!$('#lgKey').value)$('#lgKey').value=ST.sy.key||t.key||'';if(!$('#lgEmail').value)$('#lgEmail').value=ST.sy.email||t.email||'';return}
   const me=C().me;$('#atNama').textContent=me?me.nama:'(belum terdaftar)';$('#atPeran').textContent=me?me.peran:'—';$('#atEmail').textContent=ST.sy.email||'';
   $('#atMulai').textContent=tglMulai()?tglPanjang(tglMulai()):'belum diisi';$('#atAmbang').textContent=rp(ambang());$('#atIU').textContent=batasIU()?tglPanjang(batasIU()):'belum diatur';
-  $('#awalCard').hidden=!(peran()==='admin'&&C().adaSaldoAwal===false);renderMargin()}
+  $('#awalCard').hidden=!(peran()==='admin'&&C().adaSaldoAwal===false);renderMargin();koStat()}
+// ───── Sambung ke KO AI (kirim saja, tidak membaca) ─────
+// Hanya admin / cadangan / Kiai (yang boleh membaca ringkasan) yang mengirim. Kasir tidak mengirim apa-apa.
+const KOK=K+'_koai',KO_URL='https://ab-ai-worker.agil021subang.workers.dev';
+let KO=(()=>{try{return JSON.parse(localStorage.getItem(KOK)||'{}')||{}}catch(e){return{}}})();
+const koSave_=()=>{try{localStorage.setItem(KOK,JSON.stringify(KO))}catch(e){}};
+(function koDariTagihan(){if(KO.tok||KO.lepas)return;try{const t=JSON.parse(localStorage.getItem('abw_tagihan_v1_abai')||'{}');if(t.url&&t.tok){KO.url=t.url;KO.tok=t.tok;koSave_()}}catch(e){}})();
+const koBoleh=()=>['admin','cadangan','kiai'].includes(peran());
+const koHash=t=>{let h=0;for(let k=0;k<t.length;k++)h=(h*31+t.charCodeAt(k))|0;return String(h)};
+function koStat(){const el=$('#koStat');if(!el)return;$('#koCard').hidden=!koBoleh();
+  el.textContent=!KO.tok?'Belum tersambung':KO.err?('⚠️ '+KO.err):KO.at?('✓ Terkirim '+new Date(KO.at).toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})):'Menunggu kirim';
+  if(!$('#koUrl').value)$('#koUrl').value=KO.url||KO_URL}
+async function semuaBaris(path){const out=[];for(let off=0;off<40000;off+=1000){const r=await get(path+'&limit=1000&offset='+off);out.push(...r);if(r.length<1000)break}return out}
+async function koPayload(){
+  const mulai=tglMulai(),hariIni=today();let dari=addD(hariIni,-400);if(mulai&&mulai>dari)dari=mulai;
+  const [akun,hari,rek,jb]=await Promise.all([
+    get('v_saldo_akun?select=kode,nama,kelompok,golongan,sektor,saldo&order=kode.asc'),
+    get('hari_buku?select=tanggal,status,kelengkapan&tanggal=gte.'+dari+'&tanggal=lte.'+hariIni+'&order=tanggal.asc'),
+    semuaBaris('rekonsiliasi_kas?select=tanggal,akun,selisih,dibuat_pada&sesi=eq.malam&tanggal=gte.'+dari+'&order=dibuat_pada.desc'),
+    semuaBaris('v_buku_harian?select=tanggal,jenis,akun,debit,kredit,keterangan&tanggal=gte.'+dari+'&tanggal=lte.'+hariIni+'&order=no.asc')]);
+  // Hitung uang: yang berlaku hitungan terakhir per (tanggal, akun)
+  const sel={},dipakai=new Set();for(const r of rek){const k=r.tanggal+'|'+r.akun;if(dipakai.has(k))continue;dipakai.add(k);sel[r.tanggal]=(sel[r.tanggal]||0)+Number(r.selisih||0)}
+  // Baris jurnal dijumlah per tanggal + jenis + akun (keterangan disimpan untuk biaya saja)
+  const kel=Object.fromEntries(akun.map(a=>[a.kode,a.kelompok])),g={};
+  for(const b of jb){const k=b.tanggal+'|'+b.jenis+'|'+b.akun;const x=g[k]||(g[k]={tanggal:b.tanggal,jenis:b.jenis,akun:b.akun,debit:0,kredit:0,ket:''});
+    x.debit+=Number(b.debit||0);x.kredit+=Number(b.kredit||0);
+    if(kel[b.akun]==='beban'&&b.keterangan&&x.ket.length<60&&!x.ket.includes(b.keterangan))x.ket=(x.ket?x.ket+'; ':'')+String(b.keterangan).slice(0,40)}
+  const hs=new Map(hari.map(h=>[h.tanggal,{tanggal:h.tanggal,status:h.status,kelengkapan:h.kelengkapan,selisih:sel[h.tanggal]||0}]));
+  for(const x of Object.values(g))if(!hs.has(x.tanggal))hs.set(x.tanggal,{tanggal:x.tanggal,status:'terbuka',kelengkapan:null,selisih:sel[x.tanggal]||0});
+  return{sumber:'Buku Kas '+APP_VER,mulai,akun:akun.map(a=>({...a,saldo:Number(a.saldo||0)})),hari:[...hs.values()].sort((a,b)=>a.tanggal<b.tanggal?-1:1),baris:Object.values(g).map(x=>({...x,ket:x.ket.slice(0,60)}))}}
+let koBusy=false,koT=null;
+function koJadwal(){if(!KO.tok||!koBoleh())return;clearTimeout(koT);koT=setTimeout(()=>koKirim(false),3000)}
+async function koKirim(paksaTampil,paksa){
+  if(!KO.tok||!koBoleh()||koBusy||!online())return;koBusy=true;
+  try{const body=await koPayload();if(!body.hari.length&&!paksaTampil)return;
+    const txt=JSON.stringify(body),h=koHash(txt);
+    // Tidak berubah & baru dikirim (< 30 menit) → tidak perlu kirim ulang
+    if(!paksaTampil&&h===KO.hash&&Date.now()-(KO.at||0)<30*60000)return;
+    const r=await fetch((KO.url||KO_URL)+'/api/kas/sync',{method:'POST',headers:{authorization:'Bearer '+KO.tok,'content-type':'application/json'},body:paksa?JSON.stringify({...body,paksa:true}):txt});
+    let j={};try{j=await r.json()}catch(e){}
+    if(r.status===409&&paksaTampil&&!paksa){koBusy=false;if(confirm((j.error||'Data di KO AI lebih banyak.')+'\n\nYakin data di HP ini yang paling benar dan mau menimpa?'))return koKirim(true,true);KO.err='Tidak dikirim: data HP ini lebih sedikit';koSave_();koStat();return}
+    if(!r.ok)throw new Error(r.status===401?'Token salah':r.status===403?'Token ini tidak diizinkan':r.status===409?'Data HP ini kurang lengkap dari yang di KO AI':(j.error||('HTTP '+r.status)));
+    KO.hash=h;KO.at=Date.now();KO.err='';koSave_();koStat();if(paksaTampil)toast('Terkirim ke KO AI ✓ ('+j.hari+' hari)')}
+  catch(e){KO.err=e.message==='Failed to fetch'?'Nggak bisa nyambung ke KO AI':pesan(e);koSave_();koStat();if(paksaTampil)toast('Gagal kirim: '+KO.err,4000)}
+  finally{koBusy=false}}
+$('#koSave').onclick=()=>{const url=$('#koUrl').value.trim().replace(/\/+$/,''),tok=$('#koTok').value.trim();
+  if(!/^https:\/\/[^/]+$/.test(url)&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url))return toast('Alamat harus diawali https:// tanpa / di belakang');
+  if(tok&&tok.length<24)return toast('Token minimal 24 karakter');if(!tok&&!KO.tok)return toast('Isi token aplikasi dulu');
+  KO.url=url;if(tok)KO.tok=tok;delete KO.lepas;KO.hash='';KO.err='';koSave_();$('#koTok').value='';koStat();koKirim(true)};
+$('#koOff').onclick=()=>{KO={lepas:true};koSave_();$('#koTok').value='';$('#koUrl').value=KO_URL;koStat();toast('Sambungan ke KO AI diputus')};
 // Margin perkiraan: diisi admin utama, dilihat admin cadangan & Kiai. Kasir tidak bisa membaca (RLS).
 const margin=()=>(C().peng||{}).margin_perkiraan||null;
 const fmtPersen=v=>v==null?'belum diisi':String(v).replace('.',',')+'%';
