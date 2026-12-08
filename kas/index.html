@@ -147,6 +147,32 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
 .panduan summary{cursor:pointer;padding:2px 0}.panduan ol{margin:10px 0 0;padding-left:20px;font-size:14px;line-height:1.5;color:var(--steel)}.panduan li{margin-bottom:8px}
 .ok{color:var(--ink)}.bad{color:var(--red)}
 .aksen{color:var(--ember)}
+/* komputer: menu di kiri, isi lebar, beranda dua kolom */
+@media (min-width:1000px){
+  body{padding-bottom:30px;padding-left:232px;font-size:15.5px}
+  .hdr{padding-left:28px;padding-right:28px}
+  main{max-width:1240px;padding:24px 28px}
+  nav{top:0;bottom:0;left:0;transform:none;width:232px;max-width:none;border-radius:0;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;padding:22px 14px;background:var(--fog);border-right:1px solid var(--line);z-index:30}
+  nav::before{order:-2;content:"Buku Kas";font-family:var(--fd);font-size:22px;letter-spacing:-.02em;padding:2px 12px 18px}
+  nav button{flex:0 0 auto;flex-direction:row;justify-content:flex-start;gap:12px;padding:11px 14px;font-size:15px;border-radius:10px}
+  nav button:hover:not(.on){background:var(--card);color:var(--ink)}
+  nav button.plus{order:-1;flex:0 0 auto;width:auto;height:auto;margin:0 0 14px;border:0;border-radius:10px;justify-content:center;padding:13px 14px}
+  nav button.plus::after{content:"Catat";font-size:15px;font-weight:500}
+  nav button.plus:hover{background:#000;color:#fff}
+  #t-hari.on{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:0 28px;align-items:start}
+  #t-hari .kol2 .chart:first-child{margin-top:0}
+  .hero .big{font-size:52px}
+  .st .v{font-size:20px}
+  #rkGraf{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px}
+  #rkGraf .chart{margin-top:0}
+  #t-rekap,#t-saldo,#t-atur{max-width:980px}
+  #bonIsi .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:0 24px}
+  .ov{align-items:center}
+  .sheet{max-width:600px;border-radius:20px;max-height:88vh}
+  #toast{bottom:28px;margin-left:116px}
+  .btn:hover:not(:disabled){filter:brightness(.93)}
+  .it:hover{background:var(--fog)}
+}
 #toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:11px 16px;font-size:14px;font-weight:500;opacity:0;pointer-events:none;transition:.2s;z-index:90;max-width:92vw;text-align:center}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
@@ -159,7 +185,7 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
 
 <main>
   <!-- ───── Hari ───── -->
-  <section class="tab on" id="t-hari">
+  <section class="tab on" id="t-hari"><div class="kol1">
     <div class="dbar">
       <button id="dPrev" aria-label="Hari sebelumnya">‹</button>
       <div class="dlab"><b id="dTxt"></b><span id="dStat"></span><input type="date" id="dIn" aria-label="Pilih tanggal"></div>
@@ -178,14 +204,15 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
         <button class="btn kecil" id="bCatat">Catat lainnya</button>
         <button class="btn kecil" id="bTutup">Tutup hari / libur</button>
       </div>
-    </div>
+    </div></div><div class="kol2">
     <div class="chart" id="hTren"></div>
     <div id="hList"></div>
     <button class="btn wa wide" id="bWa" hidden>Kirim ringkasan hari ini lewat WhatsApp</button>
-  </section>
+  </div></section>
 
   <!-- ───── Bon ───── -->
   <section class="tab" id="t-bon">
+    <div class="grid2" id="bonActs" hidden><button class="btn pri" id="bBonBaru">+ Orang bon baru</button><button class="btn" id="bPisah">Pisah / pindah bon</button></div>
     <div id="bonIsi"></div>
     <button class="btn wide" id="bBonLama" hidden>+ Bon lama yang belum tercatat</button>
   </section>
@@ -383,6 +410,30 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
   <div class="shd"><h2 id="rwTitle"></h2><button class="x" data-close>✕</button></div>
   <div class="grid2" id="rwActs"></div>
   <div id="rwIsi" style="margin-top:10px"></div>
+  <button class="btn wide" id="rwCsv" hidden>Unduh riwayat bon ini (Excel)</button>
+</div></div>
+
+<!-- Orang bon baru -->
+<div class="ov" id="ovBonBaru"><div class="sheet">
+  <div class="shd"><h2>Orang bon baru</h2><button class="x" data-close>✕</button></div>
+  <p class="hint">Satu orang = satu bon sendiri. Saldonya mulai Rp0. Isi bonnya lewat "Pisah / pindah bon", "Bon lama", atau Pengeluaran → Bon keluar.</p>
+  <label class="lb" for="bbNama">Nama</label><input class="f" id="bbNama" placeholder="mis. Kak Hiba" maxlength="60" autocomplete="off">
+  <div class="warn" id="bbErr" hidden></div>
+  <button class="btn pri wide" id="bbSave">Tambah</button>
+</div></div>
+
+<!-- Pisah / pindah bon -->
+<div class="ov" id="ovPisah"><div class="sheet">
+  <div class="shd"><h2>Pisah / pindah bon</h2><button class="x" data-close>✕</button></div>
+  <p class="hint">Memindah sebagian bon dari satu orang ke orang lain. Uang kas dan modal tidak berubah. Dicatat hari ini.</p>
+  <label class="lb" for="psDari">Dari bon</label><select class="f" id="psDari"></select>
+  <div class="sec"><span>Pindah ke</span><span>nama &amp; nominal</span></div>
+  <datalist id="psNama"></datalist>
+  <div id="psIsi"></div>
+  <button class="btn kecil wide" id="psTambah">+ Tambah orang</button>
+  <div id="psTot" style="margin-top:10px"></div>
+  <div class="warn" id="psErr" hidden></div>
+  <button class="btn pri wide" id="psSave">Simpan</button>
 </div></div>
 
 <!-- Saldo awal -->
@@ -401,7 +452,7 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
 
 <script>
 'use strict';
-const APP_VER='kas-1.7';
+const APP_VER='kas-1.8';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -522,6 +573,8 @@ $$('.lpseg button').forEach(b=>b.onclick=()=>goTab(b.dataset.lp));
 function openOv(id){$(id).classList.add('on')}
 function closeOv(el){el.closest('.ov').classList.remove('on')}
 $$('[data-close]').forEach(b=>b.onclick=()=>closeOv(b));
+// Komputer: Esc menutup jendela yang terbuka.
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const o=[...$$('.ov.on')].pop();if(o){const x=o.querySelector('[data-close]');if(x)x.click();else o.classList.remove('on')}});
 $$('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('on')}));
 function segSet(id,v){$$('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
 function segVal(id){const b=$('#'+id+' button.on');return b?b.dataset.v:null}
@@ -731,6 +784,9 @@ const KELUAR=['belanja_barang','biaya','prive','bon_keluar','zakat','barang_moda
 const NEON={oranye:['#FF5A1F','#FFB067'],ungu:['#7C3AED','#C4A1FF'],toska:['#0FB5A4','#6EF0DD'],emas:['#E89B0C','#FFE08A'],pink:['#E8408F','#FFA8D2'],abu:['#6B6878','#CFCBD8']};
 const SEK_WARNA={parfum:'oranye',altul:'ungu',quran:'toska'};
 let gid=0;
+// Layar komputer: grafik digambar lebih lebar supaya tulisan tidak ikut membesar.
+const MQ=matchMedia('(min-width:1000px)'),lebar=()=>MQ.matches;
+MQ.addEventListener('change',()=>{try{renderTren();if(typeof renderRekap==='function')renderRekap()}catch(e){}});
 const nyala=(id,sd)=>`<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${sd}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
 const titik=c=>`<i style="background:linear-gradient(135deg,${NEON[c][0]},${NEON[c][1]});box-shadow:0 0 8px ${NEON[c][0]}"></i>`;
 function ringkasHari(d){const o={jual:0,keluar:0,sel:0,nHit:0,sek:{parfum:0,altul:0,quran:0}};if(!d)return o;
@@ -742,7 +798,7 @@ function ringkasHari(d){const o={jual:0,keluar:0,sel:0,nHit:0,sek:{parfum:0,altu
   return o}
 const tglPendek=t=>{const d=new Date(t+'T00:00:00');return d.getDate()+' '+BULAN[d.getMonth()].slice(0,3)};
 // Grafik garis menyala (SVG, tanpa pustaka luar).
-function grafGaris(xs){const W=320,H=120,n=xs.length,max=Math.max(1,...xs.map(x=>x.v)),id='g'+(++gid),[c1,c2]=NEON.oranye;
+function grafGaris(xs){const W=lebar()?640:320,H=120,n=xs.length,max=Math.max(1,...xs.map(x=>x.v)),id='g'+(++gid),[c1,c2]=NEON.oranye;
   const X=i=>n<2?W/2:i*W/(n-1),Y=v=>H-4-(v/max)*(H-14),p=xs.map((x,i)=>X(i).toFixed(1)+','+Y(x.v).toFixed(1));
   const last=xs[n-1];
   return`<svg viewBox="0 0 ${W} ${H+22}" role="img" aria-label="Grafik jualan"><defs>
@@ -765,7 +821,7 @@ function grafDonat(items){const xs=items.filter(x=>x.v>0),tot=xs.reduce((a,x)=>a
     <text x="66" y="62" font-size="9" fill="#9A96A6" text-anchor="middle" letter-spacing="1">TOTAL</text><text x="66" y="77" font-size="${rp(tot).length>12?8.5:rp(tot).length>10?9.5:11}" font-weight="600" fill="#F4F2F8" text-anchor="middle">${rp(tot)}</text></svg><div class="leg">`
     +xs.map(x=>`<div>${titik(x.c)}<span>${esc(x.l)}</span><em>${Math.round(x.v/tot*100)}%</em></div><div style="margin:-4px 0 2px 18px"><b>${rp(x.v)}</b></div>`).join('')+'</div></div>'}
 // Batang berpasangan menyala: groups [{l,a,b}] — a = jualan (oranye), b = belanja (ungu)
-function grafBatang(gs){const W=320,H=120,max=Math.max(1,...gs.flatMap(g=>[g.a,g.b])),w=W/gs.length,bw=Math.min(18,w/3),id='g'+(++gid);
+function grafBatang(gs){const W=lebar()?640:320,H=120,max=Math.max(1,...gs.flatMap(g=>[g.a,g.b])),w=W/gs.length,bw=Math.min(18,w/3),id='g'+(++gid);
   const lg=(k,c)=>`<linearGradient id="${id}${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${NEON[c][1]}"/><stop offset="1" stop-color="${NEON[c][0]}" stop-opacity=".35"/></linearGradient>`;
   return`<svg viewBox="0 0 ${W} ${H+20}" role="img" aria-label="Grafik batang"><defs>${lg('a','oranye')}${lg('b','ungu')}${nyala(id+'f',2.5)}</defs><line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#2E2A38"/><g filter="url(#${id}f)">`
     +gs.map((g,i)=>{const x=i*w+w/2,ha=g.a/max*(H-8),hb=g.b/max*(H-8);
@@ -920,7 +976,49 @@ function renderBon(){const S=SALDO||C().saldo;
     <div class="sec"><span>Per orang</span><span>saldo sekarang</span></div><div class="list">`+
     xs.map(a=>`<button class="it" data-a="${esc(a.kode)}"><div class="m"><div class="n">${esc(a.nama)}</div></div><div class="a">${rp(a.saldo)}</div></button>`).join('')+'</div>';
   $$('#bonIsi [data-a]').forEach(b=>b.onclick=()=>bukaRiwayat(b.dataset.a));
-  $('#bBonLama').hidden=!(bisaCatat()&&C().adaSaldoAwal)}
+  $('#bBonLama').hidden=!(bisaCatat()&&C().adaSaldoAwal);$('#bonActs').hidden=!(bisaCatat()&&C().adaSaldoAwal)}
+// ───── Orang bon baru & pisah bon (tiap orang bon sendiri, tidak dicampur) ─────
+const bonAkun=()=>(C().akun||[]).filter(a=>a.aktif&&a.golongan==='bon');
+const bonNama=nm=>bonAkun().find(a=>a.nama.toLowerCase()==='bon '+nm.toLowerCase());
+const rapiNama=v=>v.trim().replace(/\s+/g,' ').replace(/^bon\s+/i,'');
+function saldoAk(k){const S=SALDO||C().saldo,x=S&&S.akun.find(a=>a.kode===k);return x?Number(x.saldo):0}
+$('#bBonBaru').onclick=()=>{$('#bbNama').value='';$('#bbErr').hidden=true;openOv('#ovBonBaru');setTimeout(()=>$('#bbNama').focus(),60)};
+$('#bbSave').onclick=async()=>{const err=t=>{$('#bbErr').textContent=t;$('#bbErr').hidden=false};$('#bbErr').hidden=true;
+  const nm=rapiNama($('#bbNama').value);if(!nm)return err('Nama wajib diisi');if(!online())return err('Butuh internet');
+  if(bonNama(nm))return err('Bon '+nm+' sudah ada');
+  const b=$('#bbSave');b.disabled=true;
+  try{await rpc('tambah_bon',{p_nama:nm});await muatMaster();$('#ovBonBaru').classList.remove('on');toast('Bon '+nm+' ditambahkan');muatSaldo()}
+  catch(e){err(pesan(e))}b.disabled=false};
+$('#bbNama').addEventListener('keydown',e=>{if(e.key==='Enter')$('#bbSave').click()});
+function bukaPisah(dari){if(hariIniTutup())return toast('Hari ini sudah ditutup. Pisah bon bisa besok pagi.');
+  const xs=bonAkun();$('#psDari').innerHTML=xs.map(a=>`<option value="${esc(a.kode)}">${esc(a.nama)} · ${rp(saldoAk(a.kode))}</option>`).join('');
+  const pal=xs.slice().sort((a,b)=>saldoAk(b.kode)-saldoAk(a.kode))[0];$('#psDari').value=dari||(pal&&pal.kode)||'';
+  $('#psNama').innerHTML=xs.map(a=>`<option value="${esc(a.nama.replace(/^Bon /,''))}">`).join('');
+  $('#psIsi').innerHTML='';psBaris();$('#psErr').hidden=true;const b=$('#psSave');b.dataset.arm='';b.textContent='Simpan';psHitung();openOv('#ovPisah')}
+function psBaris(){const d=document.createElement('div');d.className='rowk';
+  d.innerHTML='<input class="f" data-psn list="psNama" placeholder="Nama (pilih atau ketik baru)" maxlength="60" autocomplete="off"><input class="f" data-psv inputmode="numeric" placeholder="0" autocomplete="off" style="margin-top:6px">';
+  $('#psIsi').appendChild(d);const v=d.querySelector('[data-psv]');v.addEventListener('input',()=>{liveRp(v);psHitung()})}
+function psHitung(){const t=$$('#psIsi [data-psv]').reduce((a,i)=>a+nilaiRp(i),0),k=$('#psDari').value,sisa=saldoAk(k)-t,nm=(akun(k)||{}).nama||'';
+  $('#psTot').innerHTML=`<table class="tbl"><tr><td>Dipindah</td><td class="n">${rp(t)}</td></tr><tr class="tot"><td>Sisa di ${esc(nm)}</td><td class="n ${sisa<0?'bad':''}">${rp(sisa)}</td></tr></table>`;return t}
+$('#psDari').onchange=psHitung;$('#psTambah').onclick=psBaris;$('#bPisah').onclick=()=>bukaPisah();
+$('#psSave').onclick=async()=>{const err=t=>{$('#psErr').textContent=t;$('#psErr').hidden=false};$('#psErr').hidden=true;
+  if(!online())return err('Butuh internet');if(hariIniTutup())return err('Hari ini sudah ditutup. Pisah bon bisa besok pagi.');
+  const dari=$('#psDari').value,ad=akun(dari);if(!ad)return err('Pilih bon asal');
+  const rows=[],seen=new Set();
+  for(const r of $$('#psIsi .rowk')){const nm=rapiNama(r.querySelector('[data-psn]').value),n=nilaiRp(r.querySelector('[data-psv]'));
+    if(!nm&&!n)continue;if(!nm)return err('Ada nominal tanpa nama');if(!n)return err('Bon '+nm+' belum diisi nominalnya');
+    if(('bon '+nm.toLowerCase())===ad.nama.toLowerCase())return err('Tidak bisa pindah ke orang yang sama');
+    if(seen.has(nm.toLowerCase()))return err('Nama '+nm+' ditulis dua kali');seen.add(nm.toLowerCase());rows.push({nm,n})}
+  if(!rows.length)return err('Belum ada yang diisi');
+  const tot=rows.reduce((a,r)=>a+r.n,0);if(tot>saldoAk(dari))return err('Lebih besar dari saldo '+ad.nama+' ('+rp(saldoAk(dari))+')');
+  const b=$('#psSave');if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Cek lagi, tekan sekali lagi untuk simpan';return}
+  b.dataset.arm='';b.textContent='Simpan';b.disabled=true;
+  try{const baris=[];
+    for(const r of rows){const ada=bonNama(r.nm);baris.push({akun:ada?ada.kode:await rpc('tambah_bon',{p_nama:r.nm}),debit:r.n})}
+    baris.push({akun:dari,kredit:tot});ST.psId=ST.psId||uuid();save();
+    await rpc('catat',{p_id:ST.psId,p_tanggal:today(),p_sesi:sesiDefault(),p_jenis:'pindah_bon',p_keterangan:'Pisah bon dari '+ad.nama,p_baris:baris,p_koreksi_dari:null});
+    delete ST.psId;save();await muatMaster();$('#ovPisah').classList.remove('on');toast(rp(tot)+' dipindah dari '+ad.nama);muatSaldo()}
+  catch(e){err(pesan(e))}b.disabled=false};
 // Bon lama yang belum tercatat: bon naik, modal Kiai ikut naik, uang kas tidak berubah. Dicatat hari ini.
 // Hari ini sudah ditutup? Bon lama tidak menahan tutup hari; isi besok.
 function hariIniTutup(){const d=C().days[today()];return !!(d&&d.hari&&d.hari.status==='ditutup')}
@@ -951,14 +1049,20 @@ $('#blSave').onclick=async()=>{const err=t=>{$('#blErr').textContent=t;$('#blErr
     await rpc('catat',{p_id:ST.blId,p_tanggal:today(),p_sesi:sesiDefault(),p_jenis:'bon_awal',p_keterangan:'Bon lama belum tercatat',p_baris:baris,p_koreksi_dari:null});
     delete ST.blId;save();await muatMaster();$('#ovBonLama').classList.remove('on');toast('Bon lama '+rp(tot)+' tersimpan');muatSaldo()}
   catch(e){err(pesan(e))}b.disabled=false};
+let RW=null;
+$('#rwCsv').onclick=()=>{if(!RW)return;const rows=[['Riwayat '+RW.nama+' · saldo '+rp(saldoAk(RW.kode))],['Tanggal','No','Jenis','Keterangan','Tambah bon','Kurang bon']];
+  RW.rs.slice().reverse().forEach(r=>rows.push([r.tanggal,Number(r.no),r.jenis_nama,r.keterangan||'',Number(r.debit),Number(r.kredit)]));
+  unduh('riwayat-'+RW.nama.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.csv',rows)};
 async function bukaRiwayat(kode){const a=akun(kode);$('#rwTitle').textContent=a.nama;$('#rwIsi').innerHTML='<div class="empty">Memuat…</div>';
   const isBon=a.golongan==='bon';
-  $('#rwActs').innerHTML=bisaCatat()?(isBon?`<button class="btn" data-p="bon_keluar">Bon keluar</button><button class="btn pri" data-p="bon_bayar">Bayar bon</button>`
+  $('#rwCsv').hidden=true;RW=null;
+  $('#rwActs').innerHTML=bisaCatat()?(isBon?`<button class="btn" data-p="bon_keluar">Bon keluar</button><button class="btn pri" data-p="bon_bayar">Bayar bon</button><button class="btn kecil" data-p="pisah" style="grid-column:1/3">Pisah sebagian bon ini ke orang lain</button>`
     :`<button class="btn pri" data-p="bayar_piutang" style="grid-column:1/3">Pelanggan bayar</button>`):'';
   $$('#rwActs [data-p]').forEach(b=>b.onclick=()=>{$('#ovRiw').classList.remove('on');goTab('hari');
-    const p=b.dataset.p;if(p==='bon_keluar')bukaKeluar({bon:kode});else bukaCatat({jenis:p,kredit:kode})});
+    const p=b.dataset.p;if(p==='pisah'){goTab('bon');return bukaPisah(kode)}if(p==='bon_keluar')bukaKeluar({bon:kode});else bukaCatat({jenis:p,kredit:kode})});
   openOv('#ovRiw');
-  try{const rs=await get('v_buku_harian?select=tanggal,no,jenis_nama,keterangan,debit,kredit&akun=eq.'+encodeURIComponent(kode)+'&order=tanggal.desc,no.desc&limit=200');
+  try{const rs=await get('v_buku_harian?select=tanggal,no,jenis_nama,keterangan,debit,kredit&akun=eq.'+encodeURIComponent(kode)+'&order=tanggal.desc,no.desc&limit=2000');
+    RW={kode,nama:a.nama,rs};$('#rwCsv').hidden=!rs.length;
     $('#rwIsi').innerHTML=rs.length?'<div class="list">'+rs.map(r=>`<div class="it"><div class="m"><div class="n">${esc(r.jenis_nama)}${r.keterangan?' · '+esc(r.keterangan):''}</div><div class="d">${esc(tglPanjang(r.tanggal))} · No. ${r.no}</div></div>
       <div class="a ${Number(r.debit)?'bad':'ok'}">${Number(r.debit)?'+'+rp(r.debit):'−'+rp(r.kredit)}</div></div>`).join('')+'</div>':'<div class="empty">Belum ada catatan</div>'}
   catch(e){$('#rwIsi').innerHTML='<div class="warn">'+esc(pesan(e))+'</div>'}}

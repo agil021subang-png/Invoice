@@ -112,6 +112,33 @@ async function tungguTeks(page, sel, isi) {
   await tungguTeks(page, '#toast', 'Bon lama Rp700.000 tersimpan');
   await tungguTeks(page, '#bonIsi', 'Bon Bu Siti');
   ok((await teks(page, '#bonIsi')).includes('Rp2.500.000'), 'bon Ibu jadi Rp2.500.000, orang baru Bu Siti masuk');
+
+  // Orang bon baru (saldo Rp0) lalu pisah bon Ibu ke Kak Hiba (sudah ada) + Kak Titi (baru)
+  await page.click('#bBonBaru'); await page.fill('#bbNama', 'Ibu'); await page.click('#bbSave');
+  ok((await teks(page, '#bbErr')).includes('sudah ada'), 'nama bon yang sudah ada ditolak');
+  await page.fill('#bbNama', 'Kak Hiba'); await page.press('#bbNama', 'Enter');
+  await tungguTeks(page, '#toast', 'Bon Kak Hiba ditambahkan'); await tungguTeks(page, '#bonIsi', 'Bon Kak Hiba');
+  ok(true, 'orang bon baru Kak Hiba (Rp0)');
+  await page.click('#bonIsi [data-a]:has-text("Bon Ibu")'); await page.waitForSelector('#ovRiw.on');
+  await page.click('#rwActs [data-p=pisah]'); await page.waitForSelector('#ovPisah.on');
+  ok((await page.locator('#psDari option:checked').innerText()).includes('Bon Ibu'), 'pisah dari riwayat: bon asal sudah terpilih');
+  await page.fill('#psIsi [data-psn]', 'Kak Hiba'); await page.fill('#psIsi [data-psv]', '300000'); await page.dispatchEvent('#psIsi [data-psv]', 'input');
+  await page.click('#psTambah');
+  await page.locator('#psIsi [data-psn]').nth(1).fill('Kak Titi'); await page.locator('#psIsi [data-psv]').nth(1).fill('9000000'); await page.locator('#psIsi [data-psv]').nth(1).dispatchEvent('input');
+  await page.click('#psSave');
+  ok((await teks(page, '#psErr')).includes('Lebih besar dari saldo'), 'pisah lebih dari saldo ditolak');
+  await page.locator('#psIsi [data-psv]').nth(1).fill('200000'); await page.locator('#psIsi [data-psv]').nth(1).dispatchEvent('input');
+  ok(/Sisa di Bon Ibu\s+Rp2\.000\.000/.test(await teks(page, '#psTot')), 'sisa bon Ibu Rp2.000.000 terlihat sebelum simpan');
+  await page.click('#psSave'); await page.click('#psSave');
+  await tungguTeks(page, '#toast', 'Rp500.000 dipindah dari Bon Ibu');
+  await tungguTeks(page, '#bonIsi', 'Bon Kak Titi');
+  const bt = await teks(page, '#bonIsi');
+  ok(/Bon Ibu\s+Rp2\.000\.000/.test(bt) && /Bon Kak Hiba\s+Rp300\.000/.test(bt) && /Bon Kak Titi\s+Rp200\.000/.test(bt), 'bon terpisah: Ibu Rp2.000.000, Kak Hiba Rp300.000, Kak Titi Rp200.000');
+  await page.click('#bonIsi [data-a]:has-text("Bon Kak Titi")'); await tungguTeks(page, '#rwIsi', 'Pisah bon dari Bon Ibu');
+  const [dl0] = await Promise.all([page.waitForEvent('download'), page.click('#rwCsv')]);
+  const csv0 = require('fs').readFileSync(await dl0.path(), 'utf8');
+  ok(dl0.suggestedFilename() === 'riwayat-bon-kak-titi.csv' && csv0.includes('Pisah / pindah bon;Pisah bon dari Bon Ibu;200000;0'), 'unduh riwayat per bon (Kak Titi) ke Excel');
+  await page.click('#ovRiw [data-close]');
   await page.click('nav [data-t=hari]');
   await tungguTeks(page, '#hKas .big', 'Rp81.750.000');
   ok(true, 'bon lama tidak mengubah uang kas');
@@ -200,7 +227,7 @@ async function tungguTeks(page, sel, isi) {
   // Bon
   await page.click('nav [data-t=bon]');
   await tungguTeks(page, '#bonIsi', 'Bon Ibu');
-  ok((await teks(page, '#bonIsi')).includes('Rp2.500.000'), 'saldo bon Ibu Rp2.500.000');
+  ok(/Bon Ibu\s+Rp2\.000\.000/.test(await teks(page, '#bonIsi')), 'saldo bon Ibu Rp2.000.000');
   ok((await teks(page, '#bonIsi')).includes('Bon Pak Ujang') && (await teks(page, '#bonIsi')).includes('Bon Mang Dedi'), 'orang baru dari saldo awal & pengeluaran muncul di Bon');
   await page.click('#bonIsi [data-a="1-320"]'); await tungguTeks(page, '#rwIsi', 'Saldo awal');
   ok(true, 'riwayat bon Pak Ujang terbuka');
@@ -221,6 +248,22 @@ async function tungguTeks(page, sel, isi) {
   for (const t of ['hari', 'bon', 'rekap', 'atur']) { await page.click(`nav [data-t=${t}]`); semua += await page.locator('body').innerText(); }
   await page.click('nav [data-t=rekap]'); await page.click('#t-rekap .lpseg [data-lp=saldo]'); semua += await page.locator('body').innerText();
   ok(!/\d\s?(rb|ribu|jt|juta|k)\b/i.test(semua), 'tidak ada angka disingkat (rb/jt/k)');
+
+  // Komputer: menu di kiri, beranda dua kolom, jendela di tengah, Esc menutup
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.click('nav [data-t=hari]'); await page.waitForTimeout(200);
+  const nb = await page.locator('nav').boundingBox(), k1 = await page.locator('#t-hari .kol1').boundingBox(), k2 = await page.locator('#t-hari .kol2').boundingBox();
+  ok(nb.x === 0 && nb.height >= 880 && nb.width < 260, 'komputer: menu jadi panel di kiri');
+  ok(k2.x > k1.x + k1.width && Math.abs(k2.y - k1.y) < 5, 'komputer: beranda dua kolom (uang kiri, grafik kanan)');
+  await page.click('#bPlus'); await page.waitForSelector('#ovPlus.on');
+  const sb = await page.locator('#ovPlus .sheet').boundingBox();
+  ok(sb.y > 20 && sb.x > 400, 'komputer: jendela muncul di tengah layar');
+  await page.keyboard.press('Escape'); await page.waitForSelector('#ovPlus.on', { state: 'detached' }).catch(() => {});
+  ok(await page.locator('#ovPlus.on').count() === 0, 'komputer: Esc menutup jendela');
+  await page.screenshot({ path: SHOT + '/8-komputer.png' });
+  await page.click('nav [data-t=rekap]'); await page.waitForSelector('#rkGraf .donut');
+  await page.screenshot({ path: SHOT + '/9-komputer-laporan.png' });
+  await page.setViewportSize({ width: 390, height: 844 });
 
   // Kiai: hanya lihat
   const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
