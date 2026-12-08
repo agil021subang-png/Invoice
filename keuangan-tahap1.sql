@@ -124,7 +124,8 @@ create table if not exists keuangan.audit_log (
 insert into keuangan.pengaturan (kunci, nilai, ket) values
   ('tanggal_mulai',  'null',  'Tanggal saldo awal. Catatan sebelum tanggal ini ditolak.'),
   ('ambang_selisih', '10000', 'Selisih hitung uang (lebih/kurang) sebesar ini ke atas wajib diberi keterangan.'),
-  ('input_ulang_sampai', '"2026-12-31"', 'Masa input ulang: sampai tanggal ini hari boleh ditutup tanpa hitung uang lengkap (ditandai data tidak lengkap), dan selisih hitung uang masuk akun 7-102.')
+  ('input_ulang_sampai', '"2026-12-31"', 'Masa input ulang: sampai tanggal ini hari boleh ditutup tanpa hitung uang lengkap (ditandai data tidak lengkap), dan selisih hitung uang masuk akun 7-102.'),
+  ('margin_perkiraan', '{"parfum":null,"altul":null,"quran":null}', 'Margin kotor per sektor (persen dari jualan) dari SHU terakhir. Dipakai untuk laba PERKIRAAN bulanan sampai ada opname. Diisi admin utama lewat aplikasi.')
 on conflict (kunci) do nothing;
 
 insert into keuangan.akun (kode, nama, kelompok, golongan, saldo_normal, sektor) values
@@ -671,6 +672,24 @@ begin
   end loop;
 end $$;
 
+-- Margin kotor per sektor (persen dari jualan) untuk laba PERKIRAAN bulanan. Hanya admin utama.
+-- null = belum diisi. Perubahan tercatat di audit_log lewat trigger tabel pengaturan.
+create or replace function keuangan.atur_margin(p_parfum numeric, p_altul numeric, p_quran numeric)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v jsonb;
+begin
+  if coalesce(keuangan.peran_saya(), '') <> 'admin' then
+    raise exception 'Tidak punya izin: margin perkiraan hanya diatur admin utama';
+  end if;
+  if exists (select 1 from unnest(array[p_parfum, p_altul, p_quran]) x where x is not null and (x < 0 or x >= 100 or x <> round(x, 1))) then
+    raise exception 'Margin harus 0 sampai di bawah 100 persen, maksimal 1 angka di belakang koma';
+  end if;
+  v := jsonb_build_object('parfum', p_parfum, 'altul', p_altul, 'quran', p_quran);
+  insert into keuangan.pengaturan (kunci, nilai) values ('margin_perkiraan', v)
+  on conflict (kunci) do update set nilai = excluded.nilai;
+  return v;
+end $$;
+
 -- ───────────────────────── Tampilan untuk aplikasi ─────────────────────────
 
 create or replace view keuangan.v_saldo_akun with (security_invoker = true) as
@@ -724,3 +743,4 @@ grant execute on function keuangan.tutup_hari(date)                             
 grant execute on function keuangan.saldo_per(date, text)                               to authenticated;
 grant execute on function keuangan.tutup_khusus(date, text, text)                      to authenticated;
 grant execute on function keuangan.mutasi_periode(date, date)                          to authenticated;
+grant execute on function keuangan.atur_margin(numeric, numeric, numeric)              to authenticated;

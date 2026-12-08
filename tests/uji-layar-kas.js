@@ -166,6 +166,15 @@ async function tungguTeks(page, sel, isi) {
   await tungguTeks(page, '#hBanner', 'Opname');
   ok(true, '22–24 Oktober tertutup sebagai libur, lanjut ke 25 Oktober');
 
+  // Margin perkiraan (admin utama)
+  await page.click('nav [data-t=atur]');
+  await page.waitForSelector('#mgCard:not([hidden]) #mg_parfum');
+  await page.fill('#mg_parfum', '25,55'); await page.click('#mgBtn');
+  ok((await teks(page, '#mgErr')).includes('maksimal 1 angka'), 'margin 2 angka di belakang koma ditolak');
+  await page.fill('#mg_parfum', '25,5'); await page.fill('#mg_altul', '30'); await page.fill('#mg_quran', '');
+  await page.click('#mgBtn'); await tungguTeks(page, '#toast', 'Margin disimpan');
+  ok(true, 'margin Parfum 25,5% & Altul 30% disimpan, Al-Qur\'an kosong');
+
   // Rekap bulanan Oktober
   await page.click('nav [data-t=rekap]');
   await page.click('#rkPrev'); await page.click('#rkPrev');
@@ -177,10 +186,13 @@ async function tungguTeks(page, sel, isi) {
   ok(/Listrik\s+Rp150\.000/.test(rk), 'biaya listrik Rp150.000');
   ok(/masa data tidak lengkap[^\n]*\s+Rp15\.000/.test(rk), 'selisih masa input ulang dipisah (Rp15.000)');
   ok(rk.includes('1 hari ditutup dengan data tidak lengkap'), 'peringatan bulan ada data tidak lengkap');
+  ok(/Parfum · margin 25,5%\s+Rp255\.000/.test(rk) && /Altul · margin 30%\s+Rp75\.000/.test(rk) && /Al-Qur'an · margin belum diisi\s+—/.test(rk), 'laba perkiraan = jualan × margin per sektor');
+  ok(rk.includes('Bukan hasil opname'), 'laba perkiraan diberi keterangan bukan hasil opname');
   await page.screenshot({ path: SHOT + '/6-rekap.png', fullPage: true });
   const [dl1] = await Promise.all([page.waitForEvent('download'), page.click('#rkCsvRekap')]);
   const csv1 = require('fs').readFileSync(await dl1.path(), 'utf8');
   ok(dl1.suggestedFilename() === 'rekap-kas-2026-10.csv' && csv1.charCodeAt(0) === 0xfeff && csv1.includes('Penjualan;Penjualan Parfum ecer;1000000;Rp'), 'unduh rekap CSV (Excel, titik koma, angka utuh)');
+  ok(csv1.includes('Laba kotor perkiraan;Parfum · margin 25,5%;255000;Rp'), 'laba perkiraan ikut di CSV');
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#rkCsvBuku')]);
   const csv2 = require('fs').readFileSync(await dl2.path(), 'utf8').trim().split('\r\n');
   ok(dl2.suggestedFilename() === 'buku-kas-2026-10.csv' && csv2[0].includes('Tanggal;Sesi;No') && csv2.some(l => l.includes('Token listrik')), 'unduh buku harian CSV (' + (csv2.length - 1) + ' baris)');
@@ -197,6 +209,7 @@ async function tungguTeks(page, sel, isi) {
   await page.click('nav [data-t=saldo]');
   await tungguTeks(page, '#saldoIsi', 'Buku seimbang');
   ok(true, 'neraca: buku seimbang');
+  ok((await teks(page, '#saldoIsi')).includes('stok awal + belanja, belum dikurangi jualan'), 'persediaan diberi label bukan stok asli');
   await page.screenshot({ path: SHOT + '/4-saldo.png' });
 
   // Tidak ada angka singkatan (rb/jt/k)
@@ -216,6 +229,9 @@ async function tungguTeks(page, sel, isi) {
   await p2.click('nav [data-t=rekap]'); await p2.click('#rkPrev'); await p2.click('#rkPrev');
   await tungguTeks(p2, '#rkIsi', 'Penjualan Parfum ecer');
   ok(true, 'Kiai bisa melihat rekap bulanan');
+  await tungguTeks(p2, '#rkIsi', 'margin 25,5%');
+  await p2.click('nav [data-t=atur]'); await tungguTeks(p2, '#mgIsi', '25,5%');
+  ok(await p2.locator('#mgBtn').isHidden() && await p2.locator('#mg_parfum').count() === 0, 'Kiai hanya melihat margin, tidak bisa mengubah');
 
   ok(errs.length === 0, 'tidak ada error JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await browser.close();

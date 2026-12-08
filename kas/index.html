@@ -172,6 +172,13 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:1
           <tr><td>Masa input ulang sampai</td><td class="n" id="atIU"></td></tr>
         </table>
       </div>
+      <div class="card" id="mgCard" style="margin-top:10px" hidden>
+        <b>Margin perkiraan per sektor</b>
+        <p class="hint">Margin kotor (laba kotor ÷ jualan) dari SHU terakhir. Dipakai untuk laba <b>perkiraan</b> di Rekap sampai ada opname. Kosongkan kalau belum tahu.</p>
+        <div id="mgIsi"></div>
+        <div class="warn" id="mgErr" hidden></div>
+        <button class="btn pri wide" id="mgBtn" hidden>Simpan margin</button>
+      </div>
       <div class="card" id="awalCard" style="margin-top:10px" hidden>
         <b>Saldo awal belum diisi</b>
         <p class="hint">Isi dari neraca SHU ke-17 per 19 Oktober 2026 (stok pakai harga beli hasil opname). Hanya sekali.</p>
@@ -279,7 +286,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:1
 
 <script>
 'use strict';
-const APP_VER='kas-1.1';
+const APP_VER='kas-1.2';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -663,7 +670,7 @@ function renderSaldo(){const S=SALDO||C().saldo;
     const val=a=>((akun(a.kode)||{}).saldo_normal===nor?1:-1)*Number(a.saldo);
     tot[k]=xs.reduce((s,a)=>s+val(a),0);const tampil=xs.filter(a=>semuaAkun||Number(a.saldo)!==0);
     h+=`<div class="sec"><span>${nm}</span><span>${rp(tot[k])}</span></div>`;
-    h+=tampil.length?'<div class="card"><table class="tbl">'+tampil.map(a=>`<tr><td>${esc(a.nama)}</td><td class="n">${rp(val(a))}</td></tr>`).join('')+'</table></div>':'<div class="empty">Kosong</div>'});
+    h+=tampil.length?'<div class="card"><table class="tbl">'+tampil.map(a=>`<tr><td>${esc(a.nama)}${a.golongan==='persediaan'?'<div class="hint">stok awal + belanja, belum dikurangi jualan</div>':''}</td><td class="n">${rp(val(a))}</td></tr>`).join('')+'</table></div>':'<div class="empty">Kosong</div>'});
   const laba=tot.pendapatan-tot.hpp-tot.beban-tot.lain;
   const kanan=tot.kewajiban+tot.ekuitas+laba-tot.distribusi;
   const ok=S.cek&&Number(S.cek.selisih)===0&&tot.aset===kanan;
@@ -675,7 +682,7 @@ function renderSaldo(){const S=SALDO||C().saldo;
       <tr><td>Zakat dibayar</td><td class="n">${rp(-tot.distribusi)}</td></tr>
       <tr class="tot"><td>Kewajiban + ekuitas + laba − zakat</td><td class="n">${rp(kanan)}</td></tr></table>
       <div style="margin-top:8px;font-weight:700" class="${ok?'ok':'bad'}">${ok?'✓ Buku seimbang':'⚠️ Buku tidak seimbang — laporkan'}</div>
-      <div class="hint">Laba di sini belum memperhitungkan HPP sampai ada opname (masa input manual).</div></div>
+      <div class="hint">Persediaan = stok awal + belanja, belum dikurangi barang yang terjual. Stok asli dan HPP baru diketahui saat opname (SHU), jadi laba di sini masih terlalu besar.</div></div>
     <button class="btn wide" id="sTog">${semuaAkun?'Sembunyikan akun bersaldo nol':'Tampilkan semua akun'}</button>`+h;
   $('#sTog').onclick=()=>{semuaAkun=!semuaAkun;renderSaldo()}}
 
@@ -712,6 +719,9 @@ function hitungRekap(R){
     const v=beli-(kor.k-kor.d);belSek[s]=v;totBel+=v;bel.push(['Belanja '+SEKTOR[s],v])});
   out.push({j:'Belanja barang',b:bel,t:totBel});
   out.push({j:'Belanja ÷ jualan (info arus kas)',b:Object.keys(SEKTOR).map(s=>[SEKTOR[s],jualSek[s]>0?Math.round(belSek[s]/jualSek[s]*100):null,'%'])});
+  const mg=margin();if(mg){const lb=Object.keys(SEKTOR).map(s=>mg[s]==null?[SEKTOR[s]+' · margin belum diisi',null,'-']:[SEKTOR[s]+' · margin '+fmtPersen(mg[s]),Math.round((jualSek[s]||0)*mg[s]/100)]);
+    out.push({j:'Laba kotor perkiraan',b:lb,t:lb.every(r=>r[1]!=null)?lb.reduce((a,r)=>a+r[1],0):null,
+      note:'Perkiraan = jualan × margin SHU terakhir (atur di tab Atur). Bukan hasil opname: kalau margin tahun ini turun, angka ini tidak akan menunjukkannya.'})}
   const by=ak.filter(a=>a.kelompok==='beban').map(a=>[a.nama,net(x=>x.kode===a.kode,'D')]).filter(r=>r[1]);
   out.push({j:'Biaya toko',b:by,t:by.reduce((s,r)=>s+r[1],0)});
   out.push({j:'Uang keluar & masuk lainnya',b:[['Setoran / hasil ndalem (prive)',net(x=>gol(x.kode)==='prive','D')],['Zakat dibayar',net(x=>gol(x.kode)==='zakat','D')],
@@ -726,7 +736,7 @@ function hitungRekap(R){
   out.push({j:'Saldo akhir · '+tglPanjang(R.sampai),b:[...ak.filter(a=>a.golongan==='kas').map(a=>[a.nama,sa(a.kode)]),
     ['Shopee (3 akun)',tot('shopee')],['Bon internal',tot('bon')],['Piutang pelanggan',tot('piutang')],['Hutang supplier',tot('hutang')]]});
   return out}
-const fmtRekap=r=>r[2]==='hari'?r[1]+' hari':r[2]==='%'?(r[1]==null?'—':r[1]+'%'):rp(r[1]);
+const fmtRekap=r=>r[2]==='hari'?r[1]+' hari':r[2]==='%'?(r[1]==null?'—':r[1]+'%'):r[2]==='-'?'—':rp(r[1]);
 function renderRekap(){$('#rkBln').textContent=blnNama(BLN);$('#rkNext').disabled=geserBln(BLN,1)>today().slice(0,7);
   const R=REKAP&&REKAP.bln===BLN?REKAP:(C().rekap&&C().rekap.bln===BLN?C().rekap:null);
   $('#rkCsvRekap').disabled=!R;$('#rkCsvBuku').disabled=!R||!online();
@@ -735,7 +745,8 @@ function renderRekap(){$('#rkBln').textContent=blnNama(BLN);$('#rkNext').disable
   $('#rkIsi').innerHTML=`<div class="hint">${esc(tglPanjang(tglMulai()&&tglMulai()>R.dari?tglMulai():R.dari))} s/d ${esc(tglPanjang(R.sampai))}</div>`
     +(w?`<div class="banner kurang" style="margin-top:8px">${w} hari ditutup dengan data tidak lengkap — angka bulan ini belum bisa dicocokkan penuh dengan Excel.</div>`:'')
     +sek.map(s=>`<div class="sec"><span>${esc(s.j)}</span>${s.t!=null?`<span>${rp(s.t)}</span>`:''}</div><div class="card"><table class="tbl">`
-      +(s.b.length?s.b.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${fmtRekap(r)}</td></tr>`).join(''):'<tr><td class="hint">Tidak ada</td></tr>')+'</table></div>').join('')}
+      +(s.b.length?s.b.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${fmtRekap(r)}</td></tr>`).join(''):'<tr><td class="hint">Tidak ada</td></tr>')+'</table>'
+      +(s.note?`<div class="hint" style="margin-top:6px">${esc(s.note)}</div>`:'')+'</div>').join('')}
 $('#rkPrev').onclick=()=>{BLN=geserBln(BLN,-1);muatRekap()};
 $('#rkNext').onclick=()=>{BLN=geserBln(BLN,1);muatRekap()};
 // CSV untuk Excel (Indonesia): pemisah titik koma, UTF-8 dengan BOM. Teks diawali = + - @ diberi ' supaya tidak dijalankan sebagai rumus.
@@ -745,7 +756,7 @@ function unduh(nama,rows){const csv='﻿'+rows.map(r=>r.map(csvSel).join(';')).j
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=nama;
   document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 $('#rkCsvRekap').onclick=()=>{const rows=[['Rekap kas '+blnNama(BLN)],['Bagian','Pos','Nilai','Satuan']];
-  REKAP_ROWS.forEach(s=>{s.b.forEach(r=>rows.push([s.j,r[0],r[1],r[2]||'Rp']));if(s.t!=null)rows.push([s.j,'Total',s.t,'Rp'])});
+  REKAP_ROWS.forEach(s=>{s.b.forEach(r=>rows.push([s.j,r[0],r[1],r[2]==='-'?'':r[2]||'Rp']));if(s.t!=null)rows.push([s.j,'Total',s.t,'Rp'])});
   unduh('rekap-kas-'+BLN+'.csv',rows)};
 $('#rkCsvBuku').onclick=async()=>{const {dari,sampai}=periodeBln(),b=$('#rkCsvBuku');b.disabled=true;
   try{const rows=[['Tanggal','Sesi','No','Jenis','Keterangan','Kode akun','Nama akun','Debit','Kredit']];
@@ -763,7 +774,21 @@ function renderAtur(){const on=!!ST.sy.refresh;$('#aturLogin').hidden=on;$('#atu
     if(!$('#lgUrl').value)$('#lgUrl').value=ST.sy.url||t.url||'';if(!$('#lgKey').value)$('#lgKey').value=ST.sy.key||t.key||'';if(!$('#lgEmail').value)$('#lgEmail').value=ST.sy.email||t.email||'';return}
   const me=C().me;$('#atNama').textContent=me?me.nama:'(belum terdaftar)';$('#atPeran').textContent=me?me.peran:'—';$('#atEmail').textContent=ST.sy.email||'';
   $('#atMulai').textContent=tglMulai()?tglPanjang(tglMulai()):'belum diisi';$('#atAmbang').textContent=rp(ambang());$('#atIU').textContent=batasIU()?tglPanjang(batasIU()):'belum diatur';
-  $('#awalCard').hidden=!(bisaCatat()&&tglMulai()&&C().adaSaldoAwal===false)}
+  $('#awalCard').hidden=!(bisaCatat()&&tglMulai()&&C().adaSaldoAwal===false);renderMargin()}
+// Margin perkiraan: diisi admin utama, dilihat admin cadangan & Kiai. Kasir tidak bisa membaca (RLS).
+const margin=()=>(C().peng||{}).margin_perkiraan||null;
+const fmtPersen=v=>v==null?'belum diisi':String(v).replace('.',',')+'%';
+function renderMargin(){const m=margin(),adm=peran()==='admin';$('#mgCard').hidden=!m;if(!m)return;$('#mgBtn').hidden=!adm;$('#mgErr').hidden=true;
+  $('#mgIsi').innerHTML=adm?Object.keys(SEKTOR).map(k=>`<label class="lb" for="mg_${k}">${esc(SEKTOR[k])} (%)</label><input class="f" id="mg_${k}" data-mg="${k}" inputmode="decimal" autocomplete="off" placeholder="mis. 25,5" value="${m[k]==null?'':String(m[k]).replace('.',',')}">`).join('')
+    :'<table class="tbl">'+Object.keys(SEKTOR).map(k=>`<tr><td>${esc(SEKTOR[k])}</td><td class="n">${fmtPersen(m[k])}</td></tr>`).join('')+'</table>'}
+$('#mgBtn').onclick=async()=>{const err=t=>{$('#mgErr').textContent=t;$('#mgErr').hidden=false};$('#mgErr').hidden=true;const v={};
+  for(const k of Object.keys(SEKTOR)){const t=$('#mg_'+k).value.trim().replace(',','.');
+    if(t===''){v[k]=null;continue}
+    if(!/^\d{1,2}(\.\d)?$/.test(t))return err(`Margin ${SEKTOR[k]} harus angka 0 sampai 99,9 (maksimal 1 angka di belakang koma)`);v[k]=Number(t)}
+  if(!online())return err('Butuh internet');const b=$('#mgBtn');b.disabled=true;
+  try{C().peng.margin_perkiraan=await rpc('atur_margin',{p_parfum:v.parfum,p_altul:v.altul,p_quran:v.quran});save();toast('Margin disimpan');renderMargin();renderRekap()}
+  catch(e){err(pesan(e))}
+  b.disabled=false};
 $('#lgBtn').onclick=async()=>{const url=$('#lgUrl').value.trim().replace(/\/+$/,'').replace(/\/rest\/v1$/,''),key=$('#lgKey').value.trim(),email=$('#lgEmail').value.trim(),pass=$('#lgPass').value;
   if(!/^(https:\/\/.+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(url))return toast('Project URL harus diawali https://');
   if(!key||!email||!pass)return toast('Lengkapi semua kolom');if(!navigator.onLine)return toast('Butuh internet');
