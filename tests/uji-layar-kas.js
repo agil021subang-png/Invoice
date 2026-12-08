@@ -205,6 +205,9 @@ async function tungguTeks(page, sel, isi) {
   await page.click('#bonIsi [data-a="1-320"]'); await tungguTeks(page, '#rwIsi', 'Saldo awal');
   ok(true, 'riwayat bon Pak Ujang terbuka');
   await page.click('#ovRiw [data-close]');
+  await page.click('#bBonLama');
+  await tungguTeks(page, '#toast', 'sudah ditutup');
+  ok(await page.locator('#ovBonLama.on').count() === 0, 'hari sudah ditutup → bon lama tidak menahan, diminta isi besok');
 
   // Saldo
   await page.click('nav [data-t=rekap]'); await page.click('#t-rekap .lpseg [data-lp=saldo]');
