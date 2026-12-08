@@ -208,7 +208,11 @@ insert into keuangan.jenis (kode, nama, debit, kredit, manual) values
   ('selisih_kas',    'Selisih hitung uang',         '{kas,selisih_kas}',        '{kas,selisih_kas}', false),
   ('koreksi',        'Koreksi',                     '{*}',                      '{*}',               true),
   ('bon_awal',       'Bon lama (belum tercatat)',   '{bon}',                    '{modal}',           true),
-  ('pindah_bon',     'Pisah / pindah bon',          '{bon}',                    '{bon}',             true)
+  ('pindah_bon',     'Pisah / pindah bon',          '{bon}',                    '{bon}',             true),
+  -- Tagihan (gabungan app Tagihan): hutang per supplier & piutang per pelanggan
+  ('hutang_awal',    'Hutang lama (dari Tagihan)',  '{modal}',                  '{hutang}',          true),
+  ('piutang_awal',   'Piutang lama (dari Tagihan)', '{piutang}',                '{modal}',           true),
+  ('jual_tempo',     'Jualan tempo (piutang)',      '{piutang}',                '{penjualan}',       true)
 on conflict (kode) do nothing;
 -- Bayar zakat boleh melunasi Hutang zakat (zakat SHU yang sudah dicadangkan di neraca saldo awal).
 update keuangan.jenis set debit = '{zakat,hutang_zakat}' where kode = 'zakat' and debit <> '{zakat,hutang_zakat}';
@@ -720,6 +724,38 @@ begin
   return v_kode;
 end $$;
 
+-- Tambah supplier (hutang, akun 2-102..2-199) atau pelanggan (piutang, akun 1-701..1-799).
+-- Satu nama = satu akun; nama yang sudah ada → akun lama.
+create or replace function keuangan.tambah_pihak(p_jenis text, p_nama text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare v_nama text; v_kode text; v_no int; v_awal text; v_min int; v_max int;
+begin
+  perform keuangan.wajib_admin();
+  if p_jenis not in ('hutang','piutang') then raise exception 'Jenis harus hutang atau piutang'; end if;
+  v_nama := regexp_replace(btrim(coalesce(p_nama, '')), '\s+', ' ', 'g');
+  v_nama := regexp_replace(v_nama, '^(hutang|piutang)\s+', '', 'i');
+  if v_nama = '' then raise exception 'Nama wajib diisi'; end if;
+  if length(v_nama) > 60 then raise exception 'Nama terlalu panjang (maksimal 60 huruf)'; end if;
+  if p_jenis = 'hutang' then v_nama := 'Hutang ' || v_nama; v_awal := '2-1'; v_min := 102; v_max := 199;
+  else v_nama := 'Piutang ' || v_nama; v_awal := '1-7'; v_min := 701; v_max := 799; end if;
+  perform pg_advisory_xact_lock(hashtext('keuangan.tambah_pihak'));
+  select kode into v_kode from keuangan.akun where golongan = p_jenis and lower(nama) = lower(v_nama);
+  if found then
+    update keuangan.akun set aktif = true where kode = v_kode and not aktif;
+    return v_kode;
+  end if;
+  select greatest(v_min - 1, coalesce(max(substr(kode, 3)::int), 0)) + 1 into v_no
+    from keuangan.akun where kode ~ ('^' || v_awal || '[0-9][0-9]$');
+  if v_no > v_max then raise exception 'Akun % sudah penuh', p_jenis; end if;
+  v_kode := substr(v_awal, 1, 2) || v_no;
+  if p_jenis = 'hutang' then
+    insert into keuangan.akun (kode, nama, kelompok, golongan, saldo_normal) values (v_kode, v_nama, 'kewajiban', 'hutang', 'K');
+  else
+    insert into keuangan.akun (kode, nama, kelompok, golongan, saldo_normal) values (v_kode, v_nama, 'aset', 'piutang', 'D');
+  end if;
+  return v_kode;
+end $$;
+
 -- Mulai pakai aplikasi: saldo awal satu layar. Hanya admin utama, hanya sekali, hanya kalau buku masih kosong.
 -- Tanggal mulai pembukuan = hari ini (WIB). p_kas = {"1-102": 10000000, ...} (hanya akun kas),
 -- p_bon = [{"nama": "Ibu", "nilai": 2000000} atau {"akun": "1-314", "nilai": 2000000}].
@@ -872,5 +908,6 @@ grant execute on function keuangan.tutup_khusus(date, text, text)               
 grant execute on function keuangan.mutasi_periode(date, date)                          to authenticated;
 grant execute on function keuangan.atur_margin(numeric, numeric, numeric)              to authenticated;
 grant execute on function keuangan.tambah_bon(text)                                    to authenticated;
+grant execute on function keuangan.tambah_pihak(text, text)                            to authenticated;
 grant execute on function keuangan.mulai_buku(uuid, jsonb, jsonb)                      to authenticated;
 grant execute on function keuangan.ringkasan_harian(date, date)                         to authenticated;
