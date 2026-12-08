@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#0C1117">
 <title>AB Wangi Buku Kas</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="./icon-192.png">
@@ -175,6 +175,71 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
 }
 #toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:11px 16px;font-size:14px;font-weight:500;opacity:0;pointer-events:none;transition:.2s;z-index:90;max-width:92vw;text-align:center}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ═════ Tema gelap (kaca + menyala), mengikuti referensi Agil ═════ */
+:root{color-scheme:dark;
+  --bg:#0C1117;--card:rgba(255,255,255,.045);--fog:#121A23;--ivory:#16202A;--white:#1A2430;
+  --ink:#EAF0F6;--steel:#AFBAC6;--mute:#76828F;--line:rgba(255,255,255,.08);
+  --ember:#FB923C;--brass:#FBBF24;--pri:#22C55E;--red:#F87171;--amb:#FBBF24;--hijau:#34D399;--biru:#38BDF8;
+  --grad:linear-gradient(135deg,#0EA5E9 0%,#10B981 100%);--r:12px;--ra:16px}
+body{background:radial-gradient(110% 55% at 50% -8%,#1A2734 0%,rgba(12,17,23,0) 70%),var(--bg);background-attachment:fixed}
+.hdr{background:rgba(12,17,23,.78);border-bottom-color:var(--line)}
+.net{background:var(--card);border:1px solid var(--line)}.net::before{background:var(--hijau);box-shadow:0 0 8px var(--hijau)}
+.net.off{background:rgba(251,191,36,.1);color:var(--brass)}.net.off::before{background:var(--ember);box-shadow:none}
+.card,.st,.empty,.dbar>button,.dlab,.seg{border:1px solid var(--line)}
+.card{border-radius:var(--ra)}
+.dbar>button,.dlab{background:var(--card)}
+.p-buka{background:rgba(251,191,36,.14);color:var(--brass)}.p-tutup{background:rgba(255,255,255,.12);color:var(--ink)}
+.p-kosong,.p-libur{background:rgba(255,255,255,.06);color:var(--steel)}.p-kurang{background:rgba(248,113,113,.15);color:var(--red)}
+.banner{background:rgba(251,191,36,.08);border-left-color:var(--brass);border-radius:0 10px 10px 0}
+.banner.red,.banner.kurang{background:rgba(248,113,113,.08);border-left-color:var(--red)}
+.banner.abu{background:var(--card)}
+.banner button,.btn.pri{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 4px 18px rgba(16,185,129,.22)}
+.btn{border-color:rgba(255,255,255,.16);border-radius:12px}
+.btn.kecil,.btn.wa{background:var(--card);border-color:var(--line)}
+.btn.red{box-shadow:0 4px 18px rgba(248,113,113,.2)}
+.op{border-radius:12px}.op.on{border-color:var(--biru);box-shadow:inset 3px 0 0 var(--biru)}
+.jbtn,.menu button,.rowk,.fix{border:1px solid var(--line);border-radius:12px}
+.menu button i{background:var(--grad);box-shadow:0 0 14px rgba(14,165,233,.35)}
+.menu button.kec i{background:var(--card);box-shadow:none}
+.f{background:#0F161E}.f:focus{border-color:var(--biru);box-shadow:0 0 0 3px rgba(56,189,248,.15)}
+.seg button.on{background:var(--white);box-shadow:0 0 0 1px rgba(56,189,248,.35)}
+.tbl td{border-bottom-color:var(--line)}
+.ok{color:var(--hijau)}
+.it.err{background:rgba(248,113,113,.08)}
+.ov{background:rgba(3,6,10,.62);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.sheet{background:#111821;border:1px solid var(--line);border-bottom:0}
+.sheet .card,.sheet .tbl{background:var(--card)}
+.shd .x{background:var(--card);border:1px solid var(--line)}
+#toast{background:#1C2632;border:1px solid var(--line);color:var(--ink);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+/* kartu saldo: kaca hijau-biru + grafik kecil */
+.hero{position:relative;background:linear-gradient(140deg,rgba(45,212,191,.13) 0%,rgba(56,189,248,.05) 55%,rgba(255,255,255,.02) 100%);border:1px solid rgba(94,234,212,.22);border-radius:20px;box-shadow:0 0 40px rgba(45,212,191,.07),inset 0 1px 0 rgba(255,255,255,.06)}
+.hero .l{color:var(--steel)}
+.hero .big{font-weight:600;letter-spacing:-.02em}
+.hero .spark{position:absolute;right:16px;top:14px;width:30%;max-width:180px;pointer-events:none}
+.hero .spark svg{display:block;width:100%;height:auto;overflow:visible}
+.kas3{border-top-color:rgba(255,255,255,.1)}.kbox{border-bottom-color:rgba(255,255,255,.06)}
+/* tiga kartu kecil dengan ikon */
+.st{border-radius:16px}
+.st .ic{width:30px;height:30px;border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+.st .ic svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.st .ic.up{background:rgba(52,211,153,.13);color:var(--hijau)}.st .ic.dn{background:rgba(248,113,113,.13);color:var(--red)}.st .ic.eq{background:rgba(251,191,36,.13);color:var(--brass)}
+.st .l{text-transform:none;letter-spacing:0;font-size:12px}
+.st .v{font-weight:600}
+@media (max-width:520px){.st{padding:10px}.st .ic{width:26px;height:26px;margin-bottom:6px}.st .ic svg{width:15px;height:15px}}
+@media (min-width:1000px){.hero .big{font-size:46px}.hero .spark{max-width:140px;top:12px}.st .v{font-size:clamp(15px,1.35vw,20px)}}
+/* kartu grafik kaca */
+.chart{background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.chart .t b{font-weight:500}
+/* navigasi kaca, tombol + bergradasi menyala */
+nav{background:rgba(22,30,40,.82);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line)}
+nav button.on{color:var(--biru);background:rgba(56,189,248,.1)}
+nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22px rgba(16,185,129,.45)}
+@media (min-width:1000px){
+  nav{background:rgba(14,20,27,.92);border-width:0 1px 0 0}
+  nav button:hover:not(.on){background:var(--card)}
+  nav button.plus:hover{background:var(--grad);filter:brightness(1.1)}
+}
 </style>
 </head>
 <body>
@@ -452,7 +517,7 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
 
 <script>
 'use strict';
-const APP_VER='kas-1.8';
+const APP_VER='kas-1.9';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -618,7 +683,7 @@ function renderHari(){
   // kas: total uang + rincian per tempat
   const kas=(C().akun||[]).filter(a=>a.golongan==='kas'&&a.aktif);
   const totKas=d&&d.saldo?kas.reduce((x,a)=>x+(d.saldo.malam[a.kode]||0),0):null;
-  $('#hKas').innerHTML=`<div class="l">Total uang${TGL===today()?' sekarang':' akhir hari'}</div><div class="big">${totKas==null?'—':rp(totKas)}</div>
+  $('#hKas').innerHTML=`<div class="spark" id="hSpark"></div><div class="l">Total uang${TGL===today()?' sekarang':' akhir hari'}</div><div class="big">${totKas==null?'—':rp(totKas)}</div>
 <div class="kas3">`+kas.map(a=>{const s=d&&d.saldo?d.saldo.malam[a.kode]:null;
     const r=d?(d.rekon||[]).filter(x=>x.akun===a.kode&&x.sesi==='malam').pop():null;
     const tak=kl==='tidak_lengkap'&&(d.hari.akun_tak_dihitung||[]).includes(a.kode);
@@ -626,9 +691,10 @@ function renderHari(){
       :tak?'<div class="s" style="color:var(--brass)">tidak dihitung</div>':kl==='libur'?'<div class="s" style="color:var(--mute)">libur</div>':'<div class="s" style="color:var(--mute)">belum dihitung</div>';
     return`<div class="kbox"><div><div class="l">${esc(a.nama)}</div>${sub}</div><div class="v">${s==null?'—':rp(s)}</div></div>`}).join('')+'</div>';
   const H=ringkasHari(d);
-  $('#hStat').innerHTML=`<div class="st"><div class="l">Jualan</div><div class="v">${d?rp(H.jual):'—'}</div></div>
-    <div class="st"><div class="l">Keluar</div><div class="v">${d?rp(H.keluar):'—'}</div></div>
-    <div class="st"><div class="l">Selisih</div><div class="v ${H.sel<0?'bad':''}">${H.nHit?(H.sel===0?'✓ cocok':(H.sel<0?'−':'+')+rp(Math.abs(H.sel))):'—'}</div></div>`;
+  const IK={up:'<path d="M4 16l5-5 4 4 7-7M15 8h5v5"/>',dn:'<path d="M4 8l5 5 4-4 7 7M15 16h5v-5"/>',eq:'<path d="M5 9h14M5 15h14"/>'},ic=k=>`<span class="ic ${k}"><svg viewBox="0 0 24 24">${IK[k]}</svg></span>`;
+  $('#hStat').innerHTML=`<div class="st">${ic('up')}<div class="l">Jualan</div><div class="v">${d?rp(H.jual):'—'}</div></div>
+    <div class="st">${ic('dn')}<div class="l">Keluar</div><div class="v">${d?rp(H.keluar):'—'}</div></div>
+    <div class="st">${ic('eq')}<div class="l">Selisih</div><div class="v ${H.sel<0?'bad':''}">${H.nHit?(H.sel===0?'✓ cocok':(H.sel<0?'−':'+')+rp(Math.abs(H.sel))):'—'}</div></div>`;
   $('#bWa').hidden=!(d&&C().me);
   renderTren();
   // daftar
@@ -781,8 +847,8 @@ $('#hgSave').onclick=async()=>{
 // ───── Ringkasan hari, grafik, WhatsApp ─────
 const KELUAR=['belanja_barang','biaya','prive','bon_keluar','zakat','barang_modal','bayar_hutang'];
 // Warna grafik menyala: [warna tua, warna terang] untuk gradasi.
-const NEON={oranye:['#FF5A1F','#FFB067'],ungu:['#7C3AED','#C4A1FF'],toska:['#0FB5A4','#6EF0DD'],emas:['#E89B0C','#FFE08A'],pink:['#E8408F','#FFA8D2'],abu:['#6B6878','#CFCBD8']};
-const SEK_WARNA={parfum:'oranye',altul:'ungu',quran:'toska'};
+const NEON={biru:['#0EA5E9','#67E8F9'],hijau:['#10B981','#6EE7B7'],toska:['#14B8A6','#5EEAD4'],oranye:['#F97316','#FDBA74'],ungu:['#8B5CF6','#C4B5FD'],merah:['#EF4444','#FCA5A5'],emas:['#F59E0B','#FDE68A'],pink:['#EC4899','#F9A8D4'],abu:['#64748B','#CBD5E1']};
+const SEK_WARNA={parfum:'biru',altul:'ungu',quran:'oranye'};
 let gid=0;
 // Layar komputer: grafik digambar lebih lebar supaya tulisan tidak ikut membesar.
 const MQ=matchMedia('(min-width:1000px)'),lebar=()=>MQ.matches;
@@ -798,41 +864,47 @@ function ringkasHari(d){const o={jual:0,keluar:0,sel:0,nHit:0,sek:{parfum:0,altu
   return o}
 const tglPendek=t=>{const d=new Date(t+'T00:00:00');return d.getDate()+' '+BULAN[d.getMonth()].slice(0,3)};
 // Grafik garis menyala (SVG, tanpa pustaka luar).
-function grafGaris(xs){const W=lebar()?640:320,H=120,n=xs.length,max=Math.max(1,...xs.map(x=>x.v)),id='g'+(++gid),[c1,c2]=NEON.oranye;
+function grafGaris(xs){const W=lebar()?640:320,H=120,n=xs.length,max=Math.max(1,...xs.map(x=>x.v)),id='g'+(++gid),[c1,c2]=NEON.hijau;
   const X=i=>n<2?W/2:i*W/(n-1),Y=v=>H-4-(v/max)*(H-14),p=xs.map((x,i)=>X(i).toFixed(1)+','+Y(x.v).toFixed(1));
   const last=xs[n-1];
   return`<svg viewBox="0 0 ${W} ${H+22}" role="img" aria-label="Grafik jualan"><defs>
     <linearGradient id="${id}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}" stop-opacity=".55"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/></linearGradient>
-    <linearGradient id="${id}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${NEON.ungu[1]}"/><stop offset="1" stop-color="${c2}"/></linearGradient>${nyala(id+'f',3)}</defs>
-    <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#2E2A38"/><line x1="0" y1="${Y(max)}" x2="${W}" y2="${Y(max)}" stroke="#2E2A38" stroke-dasharray="3 4"/>
+    <linearGradient id="${id}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${NEON.biru[1]}"/><stop offset="1" stop-color="${c2}"/></linearGradient>${nyala(id+'f',3)}</defs>
+    <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="rgba(255,255,255,.08)"/><line x1="0" y1="${Y(max)}" x2="${W}" y2="${Y(max)}" stroke="rgba(255,255,255,.08)" stroke-dasharray="3 4"/>
     <path d="M0,${H} L${p.join(' L')} L${W},${H} Z" fill="url(#${id}a)"/>
     <polyline points="${p.join(' ')}" fill="none" stroke="url(#${id}s)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" filter="url(#${id}f)"/>
     <circle cx="${X(n-1)}" cy="${Y(last.v)}" r="4.5" fill="${c2}" filter="url(#${id}f)"/>
-    <text x="0" y="${H+16}" font-size="11" fill="#8E8A99">${tglPendek(xs[0].t)}</text>
-    <text x="${W}" y="${H+16}" font-size="11" fill="#8E8A99" text-anchor="end">${tglPendek(last.t)}</text>
-    <text x="${W}" y="${Y(max)-4}" font-size="11" fill="#8E8A99" text-anchor="end">tertinggi ${rp(max)}</text></svg>`}
+    <text x="0" y="${H+16}" font-size="11" fill="#76828F">${tglPendek(xs[0].t)}</text>
+    <text x="${W}" y="${H+16}" font-size="11" fill="#76828F" text-anchor="end">${tglPendek(last.t)}</text>
+    <text x="${W}" y="${Y(max)-4}" font-size="11" fill="#76828F" text-anchor="end">tertinggi ${rp(max)}</text></svg>`}
 // Donat menyala: items [{l,v,c}] — c = nama warna di NEON.
 function grafDonat(items){const xs=items.filter(x=>x.v>0),tot=xs.reduce((a,x)=>a+x.v,0);if(!tot)return'<div class="hint">Belum ada data</div>';
-  const r=44,K=2*Math.PI*r,id='g'+(++gid),gap=xs.length>1?2.5:0;let off=0;
+  const r=44,sw=15,K=2*Math.PI*r,id='g'+(++gid),gap=xs.length>1?5:0;let off=0;
   const defs=xs.map((x,i)=>`<linearGradient id="${id}c${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${NEON[x.c][1]}"/><stop offset="1" stop-color="${NEON[x.c][0]}"/></linearGradient>`).join('');
-  const arcs=xs.map((x,i)=>{const len=x.v/tot*K,l=Math.max(.5,len-gap),el=`<circle cx="66" cy="66" r="${r}" fill="none" stroke="url(#${id}c${i})" stroke-width="13" stroke-dasharray="${l.toFixed(2)} ${(K-l).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 66 66)"/>`;off+=len;return el}).join('');
+  const arcs=xs.map((x,i)=>{const len=x.v/tot*K,l=xs.length>1?Math.max(.1,len-gap-sw):K,el=`<circle cx="66" cy="66" r="${r}" fill="none" stroke="url(#${id}c${i})" stroke-width="${sw}" stroke-linecap="${xs.length>1?'round':'butt'}" stroke-dasharray="${l.toFixed(2)} ${(K-l).toFixed(2)}" stroke-dashoffset="${(-(off+(xs.length>1?(gap+sw)/2:0))).toFixed(2)}" transform="rotate(-90 66 66)"/>`;off+=len;return el}).join('');
   return`<div class="donut"><svg viewBox="0 0 132 132" role="img" aria-label="Grafik donat"><defs>${defs}${nyala(id+'f',3.5)}</defs>
-    <circle cx="66" cy="66" r="${r}" fill="none" stroke="#24202D" stroke-width="13"/><g filter="url(#${id}f)">${arcs}</g>
-    <text x="66" y="62" font-size="9" fill="#9A96A6" text-anchor="middle" letter-spacing="1">TOTAL</text><text x="66" y="77" font-size="${rp(tot).length>12?8.5:rp(tot).length>10?9.5:11}" font-weight="600" fill="#F4F2F8" text-anchor="middle">${rp(tot)}</text></svg><div class="leg">`
+    <circle cx="66" cy="66" r="${r}" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="15"/><g filter="url(#${id}f)">${arcs}</g>
+    <text x="66" y="62" font-size="9" fill="#8B97A4" text-anchor="middle" letter-spacing="1">TOTAL</text><text x="66" y="77" font-size="${rp(tot).length>12?8.5:rp(tot).length>10?9.5:11}" font-weight="600" fill="#EAF0F6" text-anchor="middle">${rp(tot)}</text></svg><div class="leg">`
     +xs.map(x=>`<div>${titik(x.c)}<span>${esc(x.l)}</span><em>${Math.round(x.v/tot*100)}%</em></div><div style="margin:-4px 0 2px 18px"><b>${rp(x.v)}</b></div>`).join('')+'</div></div>'}
 // Batang berpasangan menyala: groups [{l,a,b}] — a = jualan (oranye), b = belanja (ungu)
 function grafBatang(gs){const W=lebar()?640:320,H=120,max=Math.max(1,...gs.flatMap(g=>[g.a,g.b])),w=W/gs.length,bw=Math.min(18,w/3),id='g'+(++gid);
   const lg=(k,c)=>`<linearGradient id="${id}${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${NEON[c][1]}"/><stop offset="1" stop-color="${NEON[c][0]}" stop-opacity=".35"/></linearGradient>`;
-  return`<svg viewBox="0 0 ${W} ${H+20}" role="img" aria-label="Grafik batang"><defs>${lg('a','oranye')}${lg('b','ungu')}${nyala(id+'f',2.5)}</defs><line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#2E2A38"/><g filter="url(#${id}f)">`
+  return`<svg viewBox="0 0 ${W} ${H+20}" role="img" aria-label="Grafik batang"><defs>${lg('a','hijau')}${lg('b','oranye')}${nyala(id+'f',2.5)}</defs><line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="rgba(255,255,255,.08)"/><g filter="url(#${id}f)">`
     +gs.map((g,i)=>{const x=i*w+w/2,ha=g.a/max*(H-8),hb=g.b/max*(H-8);
       return`<rect x="${x-bw-1}" y="${H-ha}" width="${bw}" height="${ha}" rx="3" fill="url(#${id}a)"/><rect x="${x+1}" y="${H-hb}" width="${bw}" height="${hb}" rx="3" fill="url(#${id}b)"/>`}).join('')
-    +'</g>'+gs.map((g,i)=>`<text x="${i*w+w/2}" y="${H+15}" font-size="11" fill="#8E8A99" text-anchor="middle">${esc(g.l)}</text>`).join('')+'</svg>'
-    +`<div class="leg2"><span>${titik('oranye')}Jualan</span><span>${titik('ungu')}Belanja barang</span></div>`}
+    +'</g>'+gs.map((g,i)=>`<text x="${i*w+w/2}" y="${H+15}" font-size="11" fill="#76828F" text-anchor="middle">${esc(g.l)}</text>`).join('')+'</svg>'
+    +`<div class="leg2"><span>${titik('hijau')}Jualan</span><span>${titik('oranye')}Belanja barang</span></div>`}
 let trenSeq=0;
 async function muatTren(){if(!online()||!C().me)return;const sampai=TGL,dari=addD(TGL,-29),seq=++trenSeq;
   try{const xs=await rpc('ringkasan_harian',{p_dari:dari,p_sampai:sampai});if(seq!==trenSeq)return;
     C().tren={sampai,xs};save();renderTren()}catch(e){}}
+// Garis kecil di kartu saldo: jualan 14 hari terakhir.
+function grafMini(vs){if(vs.length<2||!vs.some(v=>v>0))return'';const W=120,H=30,max=Math.max(1,...vs),id='g'+(++gid),[c1,c2]=NEON.hijau;
+  const p=vs.map((v,i)=>(i*W/(vs.length-1)).toFixed(1)+','+(H-2-v/max*(H-6)).toFixed(1)),e=p[p.length-1].split(',');
+  return`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="${id}s" x1="0" x2="1"><stop offset="0" stop-color="${NEON.biru[0]}"/><stop offset="1" stop-color="${c2}"/></linearGradient>${nyala(id+'f',1.6)}</defs>
+    <polyline points="${p.join(' ')}" fill="none" stroke="url(#${id}s)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" filter="url(#${id}f)"/><circle cx="${e[0]}" cy="${e[1]}" r="2.6" fill="${c2}" filter="url(#${id}f)"/></svg>`}
 function renderTren(){const T=C().tren,el=$('#hTren');
+  const sp=$('#hSpark');if(sp)sp.innerHTML=T&&T.sampai===TGL?grafMini(T.xs.slice(-14).map(x=>Number(x.parfum)+Number(x.altul)+Number(x.quran))):'';
   if(!T||T.sampai!==TGL){el.innerHTML='<div class="t"><b>Jualan 30 hari</b><span>memuat…</span></div>';return}
   const xs=T.xs.map(x=>({t:x.tanggal,v:Number(x.parfum)+Number(x.altul)+Number(x.quran)})),tot=xs.reduce((a,x)=>a+x.v,0);
   const ada=xs.filter(x=>x.v>0).length;
@@ -1149,10 +1221,10 @@ function grafRekap(R){const ak=C().akun||[],gol=k=>(ak.find(a=>a.kode===k)||{}).
   const net=(f,nor)=>R.mut.filter(f).reduce((s,x)=>s+(nor==='D'?Number(x.debit)-Number(x.kredit):Number(x.kredit)-Number(x.debit)),0);
   const jual=Object.keys(SEKTOR).map(s=>({l:SEKTOR[s],v:net(x=>gol(x.kode)==='penjualan'&&sek(x.kode)===s,'K'),c:SEK_WARNA[s]}));
   const tj=jual.reduce((a,x)=>a+x.v,0);
-  const kel=[{l:'Belanja barang',v:net(x=>gol(x.kode)==='persediaan'&&['belanja_barang','belanja_tempo','koreksi'].includes(x.jenis),'D'),c:'ungu'},
-    {l:'Biaya toko',v:net(x=>(ak.find(a=>a.kode===x.kode)||{}).kelompok==='beban','D'),c:'oranye'},
-    {l:'Setoran / ndalem',v:net(x=>gol(x.kode)==='prive','D'),c:'toska'},
-    {l:'Bon keluar',v:R.mut.filter(x=>gol(x.kode)==='bon'&&x.jenis==='bon_keluar').reduce((a,x)=>a+Number(x.debit),0),c:'pink'},
+  const kel=[{l:'Belanja barang',v:net(x=>gol(x.kode)==='persediaan'&&['belanja_barang','belanja_tempo','koreksi'].includes(x.jenis),'D'),c:'biru'},
+    {l:'Biaya toko',v:net(x=>(ak.find(a=>a.kode===x.kode)||{}).kelompok==='beban','D'),c:'toska'},
+    {l:'Setoran / ndalem',v:net(x=>gol(x.kode)==='prive','D'),c:'oranye'},
+    {l:'Bon keluar',v:R.mut.filter(x=>gol(x.kode)==='bon'&&x.jenis==='bon_keluar').reduce((a,x)=>a+Number(x.debit),0),c:'ungu'},
     {l:'Zakat & barang modal',v:net(x=>['zakat','aset_tetap'].includes(gol(x.kode)),'D'),c:'emas'}];
   const tk=kel.reduce((a,x)=>a+Math.max(0,x.v),0);
   let h=`<div class="chart"><div class="t"><b>Jualan per sektor</b><span>${rp(tj)}</span></div>${grafDonat(jual)}</div>
