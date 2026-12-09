@@ -1567,12 +1567,29 @@ const waBayar=t=>t==='bayar_hutang'||t==='bayar_piutang';
 function waRender(m){const el=$('#waIsi');if(!el)return;if(!waBoleh()||m==='bon'){el.innerHTML='';return}
   const xs=WA.list.filter(x=>waGol(x.tipe)===m);
   el.innerHTML=(WA.err?`<div class="banner red">Nota dari WA: ${esc(WA.err)}</div>`:'')+(xs.length?`<div class="sec"><span>📩 Masuk dari WA</span><span>${xs.length} nota</span></div><div class="list">`
-    +xs.map(x=>`<button class="it" data-wa="${esc(x.id)}"><div class="m"><div class="n">${esc(x.no_nota||(waBayar(x.tipe)?'transfer':'tanpa no.'))} · ${esc(x.pihak||'?')}<span class="tag">${esc(WA_LBL[x.tipe]||x.tipe)}</span>${x.mungkin_dobel?'<span class="tag warn">mungkin dobel</span>':''}</div><div class="d">${tglSah(x.tgl)?esc(tglPendek(x.tgl)):'tanggal ?'}${tglSah(x.jatuh_tempo)?' · jatuh tempo '+esc(tglPendek(x.jatuh_tempo)):''}${(x.rincian||[]).length?' · '+x.rincian.length+' barang':''}</div></div><div class="a">${x.nominal?rp(x.nominal):'?'}</div></button>`).join('')+'</div>':'');
+    +xs.map(x=>`<button class="it" data-wa="${esc(x.id)}"><div class="m"><div class="n">${esc(x.no_nota||(waBayar(x.tipe)?'transfer':'tanpa no.'))} · ${esc(x.pihak||'?')}<span class="tag">${esc(WA_LBL[x.tipe]||x.tipe)}</span>${waDobel(x)?'<span class="tag bad">kemungkinan dobel</span>':''}</div><div class="d">${tglSah(x.tgl)?esc(tglPendek(x.tgl)):'tanggal ?'}${tglSah(x.jatuh_tempo)?' · jatuh tempo '+esc(tglPendek(x.jatuh_tempo)):''}${(x.rincian||[]).length?' · '+x.rincian.length+' barang':''}</div></div><div class="a">${x.nominal?rp(x.nominal):'?'}</div></button>`).join('')+'</div>':'');
   $$('#waIsi [data-wa]').forEach(b=>b.onclick=()=>bukaWa(b.dataset.wa))}
 const waNm=t=>String(t||'').toLowerCase().replace(/^(hutang|piutang)\s+/,'').replace(/[^a-z0-9]/g,'');
 function waCocok(x){const k=waNm(x.pihak);if(!k)return null;
   const a=(C().akun||[]).find(a=>a.aktif&&a.golongan===waGol(x.tipe)&&!['2-101','1-301'].includes(a.kode)&&waNm(a.nama)===k);return a?a.kode:null}
 const waRinciPas=x=>(x.rincian||[]).length&&x.rincian.every(r=>r.qty>0)&&Math.round(x.rincian.reduce((a,r)=>a+r.qty*r.harga,0))===x.nominal;
+// Penjaga dobel (kode, bukan AI): nota WA dibanding nota yang SUDAH ada di Buku Kas.
+// Cocok kalau pihak sama/mirip DAN (no. nota sama / beda 1 huruf, min 5 karakter) atau (nominal sama & tanggal selisih ≤ 3 hari).
+const pNm=t=>String(t||'').toLowerCase().replace(/^(hutang|piutang)\s+/,'').replace(/^(pt|cv|ud|toko|tk)\.?\s+/,'').replace(/[^a-z0-9]/g,'');
+const pMirip=(a,b)=>{a=pNm(a);b=pNm(b);return!!a&&!!b&&(a===b||(Math.min(a.length,b.length)>=4&&(a.includes(b)||b.includes(a))))};
+function beda1(a,b){a=String(a||'').toLowerCase().replace(/\s+/g,'');b=String(b||'').toLowerCase().replace(/\s+/g,'');if(!a||!b)return false;if(a===b)return true;
+  if(Math.min(a.length,b.length)<5||Math.abs(a.length-b.length)>1)return false;let i=0,j=0,d=0;
+  while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}
+  return d+(a.length-i)+(b.length-j)<=1}
+function waDobelBuku(x){if(waBayar(x.tipe))return null;const gol=waGol(x.tipe);
+  for(const n of C().nota||[]){if(n.jenis!==gol||n.sumber===x.id||!pMirip(n.pihak,x.pihak))continue;
+    const no=x.no_nota&&beda1(n.no_nota,x.no_nota),nom=x.nominal>0&&Number(n.nominal)===x.nominal&&tglSah(x.tgl)&&Math.abs((new Date(n.tanggal)-new Date(x.tgl))/864e5)<=3;
+    if(no||nom)return`Kemungkinan DOBEL dengan nota di Buku Kas: ${n.no_nota} (${n.pihak.replace(/^(Hutang|Piutang) /,'')}, ${tglPendek(n.tanggal)}, ${rp(n.nominal)}) — ${no?(n.no_nota.toLowerCase()===String(x.no_nota).toLowerCase()?'no. nota sama':'no. nota beda 1 huruf'):'nominal sama, tanggal berdekatan'}. Cek dulu; kalau sama, tolak nota ini.`}
+  return null}
+// Alasan dobel: dari KO AI (nota WA lain / app Tagihan lama) atau dari buku ini.
+function waDobel(x){const b=waDobelBuku(x);if(b)return{ref:'buku',teks:b};
+  if(x.mungkin_dobel){const t=(x.peringatan||[]).find(p=>/dobel|mirip nota/i.test(p));return{ref:x.mungkin_dobel,teks:t||'Kemungkinan DOBEL dengan nota yang sudah pernah masuk ('+x.mungkin_dobel+'). Cek dulu; kalau sama, tolak nota ini.'}}
+  return null}
 let WAX=null,WAURL=null;
 function bukaWa(id,tipe){const x=WA.list.find(y=>y.id===id);if(!x)return;if(tipe)x.tipe=tipe;x.rincian=x.rincian||[];WAX=x;
   const t=x.tipe,gol=waGol(t),hut=gol==='hutang',byr=waBayar(t),kode=waCocok(x),r=byr?[]:x.rincian;
@@ -1584,8 +1601,10 @@ function bukaWa(id,tipe){const x=WA.list.find(y=>y.id===id);if(!x)return;if(tipe
     const ps=(C().akun||[]).filter(a=>a.aktif&&a.golongan===gol&&!['2-101','1-301'].includes(a.kode));
     $('#waPihak').innerHTML='<option value="">— pilih —</option>'+ps.map(a=>{const n=notaBuka(a.kode).length;return`<option value="${esc(a.kode)}">${esc(a.nama.replace(/^(Hutang|Piutang) /,''))}${n?' · '+n+' nota belum lunas':''}</option>`}).join('');
     $('#waPihak').value=kode||''}
-  const pw=[...(x.mungkin_dobel?['⚠️ Mirip nota yang sudah pernah masuk ('+x.mungkin_dobel+'). Cek dulu, jangan sampai dobel.']:[]),...(x.peringatan||[]).filter(p=>!/^Mirip nota/.test(p))];
-  $('#waDet').innerHTML=pw.map(p=>`<div class="banner ${/dobel|Mirip/.test(p)?'red':'kurang'}">${esc(p)}</div>`).join('')
+  const db=waDobel(x),pw=(x.peringatan||[]).filter(p=>!/dobel|mirip nota/i.test(p));WAX.dobel=db;
+  // Kemungkinan dobel: tombol utama jadi "Tolak (dobel)", catat tetap bisa tapi pakai konfirmasi
+  $('#waCatat').textContent=db?'Tolak (dobel)':$('#waCatat').textContent;$('#waTolak').textContent=db?'Tetap catat':'Tolak';
+  $('#waDet').innerHTML=(db?`<div class="banner red"><b>⚠️ ${esc(db.teks)}</b></div>`:'')+pw.map(p=>`<div class="banner kurang">${esc(p)}</div>`).join('')
     +`<div class="card" style="margin-top:8px"><table class="tbl">
     <tr><td>${hut?'Supplier':'Pelanggan'}</td><td class="n">${esc(x.pihak||'—')}${x.pihak&&!kode&&!byr?'<span class="tag warn">baru</span>':''}</td></tr>
     ${byr?'':`<tr><td>No. nota</td><td class="n">${esc(x.no_nota||'—')}</td></tr>`}
@@ -1608,7 +1627,7 @@ async function waFotoMuat(id){if(WAURL){URL.revokeObjectURL(WAURL);WAURL=null}
   catch(e){if((WAX||{}).id===id)$('#waFoto').innerHTML='<div class="hint">Foto gagal dimuat'+(e.message==='Failed to fetch'?' (tidak ada sinyal)':'')+'</div>'}}
 // Setelah tercatat di Buku Kas: lapor ke KO AI (antre kalau sinyal putus) & hilangkan dari antrean
 const waSelesai=x=>jid=>{KO.waT={...(KO.waT||{}),[x.id]:jid};koSave_();WA.list=WA.list.filter(y=>y.id!==x.id);waTerimaKirim()};
-$('#waCatat').onclick=()=>{const x=WAX;if(!x)return;const err=t=>{$('#waErr').textContent=t;$('#waErr').hidden=false};$('#waErr').hidden=true;
+function waAksiCatat(){const x=WAX;if(!x)return;const err=t=>{$('#waErr').textContent=t;$('#waErr').hidden=false};$('#waErr').hidden=true;
   if(!online())return err('Catat nota butuh internet');if(hariIniTutup())return err('Hari ini sudah ditutup. Nota bisa dicatat besok pagi.');
   const t=today(),tn=tglSah(x.tgl)&&x.tgl!==t?'Tgl nota '+tglPendek(x.tgl):'';
   if(x.tipe==='lunas'){const ps=(C().akun||[]).filter(a=>a.aktif&&a.golongan==='persediaan'),p=ps.find(a=>a.sektor==='parfum')||ps[0];
@@ -1623,18 +1642,22 @@ $('#waCatat').onclick=()=>{const x=WAX;if(!x)return;const err=t=>{$('#waErr').te
   const ket=[tn,x.catatan].filter(Boolean).join(' · ').slice(0,300);
   $('#ovWa').classList.remove('on');
   bukaNota(x.tipe,kode,{sumber:x.id,no:x.no_nota,nominal:x.nominal,rincian:waRinciPas(x)?x.rincian:[],
-    jatuh_tempo:tglSah(x.jatuh_tempo)?(x.jatuh_tempo<t?t:x.jatuh_tempo):null,catatan:ket,pihakBaru:kode?null:x.pihak,lama,selesai:waSelesai(x)})};
+    jatuh_tempo:tglSah(x.jatuh_tempo)?(x.jatuh_tempo<t?t:x.jatuh_tempo):null,catatan:ket,pihakBaru:kode?null:x.pihak,lama,selesai:waSelesai(x)})}
+$('#waCatat').onclick=()=>{const x=WAX;if(!x)return;if(x.dobel)return waAksiTolak('Dobel'+(x.dobel.ref==='buku'?' dengan nota di Buku Kas':' dengan '+x.dobel.ref));waAksiCatat()};
 $('#waBaca').onclick=async()=>{const x=WAX;if(!x)return;const b=$('#waBaca');b.disabled=true;b.textContent='Membaca ulang…';$('#waErr').hidden=true;
   try{const y=await waFetch('/baca-ulang',{id:x.id});const i=WA.list.findIndex(z=>z.id===x.id);if(i>=0&&y&&y.id===x.id){WA.list[i]=y;bukaWa(x.id,y.tipe)}
     toast('Dibaca ulang oleh AI');renderAll()}
   catch(e){$('#waErr').textContent=e.message==='Failed to fetch'?'Nggak bisa nyambung ke KO AI':pesan(e);$('#waErr').hidden=false}
   b.disabled=false;b.textContent='🔄 Baca ulang AI'};
-$('#waTolak').onclick=async()=>{const x=WAX;if(!x)return;
-  const al=prompt('Kenapa ditolak? (mis. dobel, bukan nota toko, foto salah)','Dobel / bukan nota toko');if(al===null)return;
-  const b=$('#waTolak');b.disabled=true;$('#waErr').hidden=true;
+$('#waTolak').onclick=()=>{const x=WAX;if(!x)return;
+  if(x.dobel){if(confirm('Nota ini KEMUNGKINAN DOBEL.\n\n'+x.dobel.teks+'\n\nYakin tetap dicatat?'))waAksiCatat();return}
+  waAksiTolak('Dobel / bukan nota toko')};
+async function waAksiTolak(saran){const x=WAX;if(!x)return;
+  const al=prompt('Kenapa ditolak? (mis. dobel, bukan nota toko, foto salah)',saran);if(al===null)return;
+  const b=$('#waTolak'),c=$('#waCatat');b.disabled=c.disabled=true;$('#waErr').hidden=true;
   try{await waFetch('/tolak',{id:x.id,alasan:al.trim().slice(0,200)});WA.list=WA.list.filter(y=>y.id!==x.id);$('#ovWa').classList.remove('on');toast('Nota ditolak. Data & fotonya tetap tersimpan di KO AI.');renderAll()}
   catch(e){$('#waErr').textContent=e.message==='Failed to fetch'?'Nggak bisa nyambung ke KO AI':pesan(e);$('#waErr').hidden=false}
-  b.disabled=false};
+  b.disabled=c.disabled=false}
 function notaTeks(ns,pihak){const piu=ns[0]&&ns[0].jenis==='piutang',nm=pihak.replace(/^(Hutang|Piutang) /,'');
   const L=[piu?`Assalamu'alaikum ${nm}, berikut tagihan dari Albarokah Wangi:`:`*Rincian nota ${nm}*`,''];
   ns.forEach(n=>{L.push(`*Nota ${n.no_nota}* · ${tglPendek(n.tanggal)}${n.jatuh_tempo?' · jatuh tempo '+tglPendek(n.jatuh_tempo):''}`);
