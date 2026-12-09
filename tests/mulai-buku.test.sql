@@ -154,6 +154,21 @@ select keuangan.bayar_nota('30000000-0000-0000-0000-000000000002', (now() at tim
 select tes.sama((select status from keuangan.v_nota where no_nota = 'T-5'), 'lunas', 'piutang lunas');
 select tes.sama((select jsonb_array_length(cicilan) from keuangan.v_nota where no_nota = 'INV-77'), 1, 'riwayat cicilan per nota');
 select tes.gagal($$update keuangan.nota set nominal = 1 where no_nota = 'INV-77'$$, 'permission denied');
+-- Info toko (C3): admin & cadangan simpan, isian dicek
+select tes.sama((keuangan.atur_toko('{"nama":"  Albarokah Wangi ","alamat":"Jl. Contoh 1","wa":"0812","bayar":"BSI 123","ttd":"","syarat":null}'))->>'nama', 'Albarokah Wangi', 'info toko tersimpan (spasi dirapikan)');
+select tes.sama((select nilai ? 'ttd' from keuangan.pengaturan where kunci = 'info_toko'), false, 'isian kosong tidak disimpan');
+select tes.sama((keuangan.atur_toko('{"nama":"AB","logo":"data:image/png;base64,iVBORw0KGgo="}'))->>'logo', 'data:image/png;base64,iVBORw0KGgo=', 'logo PNG kecil diterima');
+select tes.sama((select nilai->>'alamat' from keuangan.pengaturan where kunci = 'info_toko'), null, 'simpan ulang = ganti semua isian');
+select tes.gagal($$select keuangan.atur_toko('{"logo":"data:text/html;base64,PHNjcmlwdD4="}')$$, 'Logo harus gambar');
+select tes.gagal($$select keuangan.atur_toko(jsonb_build_object('logo', 'data:image/png;base64,' || repeat('A', 300000)))$$, 'Logo harus gambar');
+select tes.gagal($$select keuangan.atur_toko(jsonb_build_object('nama', repeat('x', 81)))$$, 'terlalu panjang');
+select tes.gagal($$select keuangan.atur_toko('{"harga_jual":"rahasia"}')$$, 'tidak dikenal');
+select tes.gagal($$select keuangan.atur_toko('{"nama":123}')$$, 'harus teks');
+select tes.gagal($$select keuangan.atur_toko('[1]')$$, 'tidak sah');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000e';
+select tes.gagal($$select keuangan.atur_toko('{"nama":"X"}')$$, 'Tidak punya izin');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tes.gagal($$update keuangan.pengaturan set nilai = '{}' where kunci = 'info_toko'$$, 'permission denied');
 reset role;
 select tes.sama((select selisih from keuangan.v_cek_buku), 0::bigint, 'buku seimbang');
 select tes.gagal($$update keuangan.nota set nominal = 1 where no_nota = 'INV-77'$$, 'tidak bisa diubah');

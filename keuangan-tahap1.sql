@@ -698,6 +698,38 @@ begin
   return v;
 end $$;
 
+-- Info toko untuk invoice & rekap tagihan PDF (pengganti menu "Toko" di app Tagihan).
+-- Disimpan di pengaturan.kunci = 'info_toko' (tidak ada tabel baru). Diubah admin & cadangan; dibaca admin/cadangan/Kiai.
+create or replace function keuangan.atur_toko(p jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v jsonb := '{}'::jsonb; k text;
+  batas constant jsonb := '{"nama":80,"alamat":200,"wa":30,"bayar":300,"ttd":80,"syarat":500}';
+begin
+  perform keuangan.wajib_admin();
+  if p is null or jsonb_typeof(p) <> 'object' then raise exception 'Info toko tidak sah'; end if;
+  for k in select jsonb_object_keys(p) loop
+    if k not in ('nama','alamat','wa','bayar','ttd','syarat','logo') then raise exception 'Isian info toko tidak dikenal: %', k; end if;
+    if jsonb_typeof(p->k) not in ('string','null') then raise exception 'Isian % harus teks', k; end if;
+  end loop;
+  for k in select jsonb_object_keys(batas) loop
+    if nullif(btrim(p->>k), '') is not null then
+      if length(btrim(p->>k)) > (batas->>k)::int then raise exception 'Isian % terlalu panjang (maksimal % huruf)', k, batas->>k; end if;
+      v := v || jsonb_build_object(k, btrim(p->>k));
+    end if;
+  end loop;
+  if nullif(p->>'logo', '') is not null then
+    if length(p->>'logo') > 300000 or (p->>'logo') !~ '^data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$' then
+      raise exception 'Logo harus gambar PNG / JPG kecil (maksimal sekitar 200 KB)';
+    end if;
+    v := v || jsonb_build_object('logo', p->>'logo');
+  end if;
+  insert into keuangan.pengaturan (kunci, nilai, ket)
+  values ('info_toko', v, 'Info toko untuk invoice & rekap tagihan PDF. Diisi lewat aplikasi (Atur).')
+  on conflict (kunci) do update set nilai = excluded.nilai;
+  return v;
+end $$;
+
 -- Tambah akun bon untuk orang baru (admin & cadangan). Nama sudah ada → akun lama dipakai.
 -- Nama akun diawali "Bon ". Kode 1-320 sampai 1-399.
 create or replace function keuangan.tambah_bon(p_nama text) returns text
@@ -1075,6 +1107,7 @@ grant execute on function keuangan.saldo_per(date, text)                        
 grant execute on function keuangan.tutup_khusus(date, text, text)                      to authenticated;
 grant execute on function keuangan.mutasi_periode(date, date)                          to authenticated;
 grant execute on function keuangan.atur_margin(numeric, numeric, numeric)              to authenticated;
+grant execute on function keuangan.atur_toko(jsonb)                                    to authenticated;
 grant execute on function keuangan.tambah_bon(text)                                    to authenticated;
 grant execute on function keuangan.tambah_pihak(text, text)                            to authenticated;
 grant execute on function keuangan.catat_nota(uuid, uuid, date, text, text, text, text, text, date, bigint, jsonb, text, text) to authenticated;
