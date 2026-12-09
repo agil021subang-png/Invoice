@@ -267,6 +267,8 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
 }
 @media (min-width:1700px){html{zoom:1.12}}
 @media (min-width:2300px){html{zoom:1.3}}
+.banner.wa{border-color:rgba(60,220,150,.35)}
+.waFoto{margin-top:6px;text-align:center}.waFoto img{max-width:100%;max-height:52vh;border-radius:12px;border:1px solid var(--line);background:#fff}
 </style>
 </head>
 <body>
@@ -307,6 +309,7 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
     <div class="seg" id="bonSeg"><button data-v="bon" class="on">Bon</button><button data-v="hutang">Hutang</button><button data-v="piutang">Piutang</button></div>
     <div class="grid2" id="tgActs" hidden><button class="btn pri" id="bTgCatat">+ Nota baru</button><button class="btn" id="bPihakBaru">+ Supplier baru</button></div>
     <div class="grid2" id="bonActs" hidden><button class="btn pri" id="bBonBaru">+ Orang bon baru</button><button class="btn" id="bPisah">Pisah / pindah bon</button></div>
+    <div id="waIsi"></div>
     <div id="bonIsi"></div>
     <button class="btn wide" id="bBonLama" hidden>+ Bon lama yang belum tercatat</button>
   </section>
@@ -366,7 +369,7 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
       </div>
       <div class="card" id="koCard" style="margin-top:10px" hidden>
         <b>Sambung ke KO AI</b>
-        <p class="hint">Ringkasan buku (jualan, belanja, biaya, saldo uang, bon, hari ditutup) dikirim otomatis ke KO AI tiap app ini dibuka. Token cuma bisa <b>mengirim</b>, tidak bisa membaca. Kalau app Tagihan di HP ini sudah tersambung, isiannya terisi sendiri.</p>
+        <p class="hint">Ringkasan buku (jualan, belanja, biaya, saldo uang, bon, hari ditutup) dikirim otomatis ke KO AI tiap app ini dibuka. Token cuma bisa <b>mengirim</b> dan mengambil antrean nota dari WA, tidak bisa membaca data KO AI lainnya. Kalau app Tagihan di HP ini sudah tersambung, isiannya terisi sendiri.</p>
         <div class="hint" id="koStat" style="font-weight:600"></div>
         <label class="lb" for="koUrl">Alamat KO AI</label><input class="f" id="koUrl" placeholder="https://ab-ai-worker.xxx.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false">
         <label class="lb" for="koTok">Token aplikasi (sama dengan di app Tagihan)</label><input class="f" id="koTok" type="password" placeholder="kosongkan kalau tidak diganti" autocomplete="off">
@@ -544,6 +547,14 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
   <div class="grid2" id="ndActs" style="margin-top:12px"></div>
 </div></div>
 
+<div class="ov" id="ovWa"><div class="sheet">
+  <div class="shd"><h2 id="waJudul">Nota dari WA</h2><button class="x" data-close>✕</button></div>
+  <div id="waFoto" class="waFoto"></div>
+  <div id="waDet"></div>
+  <div class="warn" id="waErr" hidden></div>
+  <div class="grid2" style="margin-top:12px"><button class="btn pri" id="waCatat">Cek &amp; catat nota ini</button><button class="btn" id="waTolak">Tolak</button></div>
+</div></div>
+
 <div class="ov" id="ovBayarNota"><div class="sheet">
   <div class="shd"><h2 id="bnJudul">Bayar nota</h2><button class="x" data-close>✕</button></div>
   <div class="hint" id="bnTgl"></div>
@@ -603,7 +614,7 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
 
 <script>
 'use strict';
-const APP_VER='kas-2.3';
+const APP_VER='kas-2.4';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -644,6 +655,8 @@ const RF_ID=new Map(),rfDaftar=o=>{const k=[o.judul,o.dari,o.sampai,o.N,o.sisi||
 const jenis=kode=>(C().jenis||[]).find(j=>j.kode===kode);
 const peran=()=>(C().me||{}).peran||'';
 const bisaCatat=()=>['admin','cadangan'].includes(peran());
+// Nota yang dikirim lewat WA ke KO AI, menunggu dicatat di sini (A5)
+let WA={list:[],at:0,err:''};
 const tglMulai=()=>{const v=(C().peng||{}).tanggal_mulai;return typeof v==='string'?v:null};
 const ambang=()=>Number((C().peng||{}).ambang_selisih??10000);
 
@@ -704,7 +717,7 @@ async function segarkan(){
   memuat=(async()=>{do{muatLagi=false;
       try{if(!C().akun||!C().me)await muatMaster();if(C().me){await muatHari(TGL);muatTren()}}
       catch(e){if(!e.net)toast(pesan(e),4000)}
-    }while(muatLagi&&online())})().finally(()=>{memuat=null;renderAll();koJadwal()});
+    }while(muatLagi&&online())})().finally(()=>{memuat=null;renderAll();koJadwal();muatWa()});
   return memuat}
 
 // ───── Antrean kirim (offline) ─────
@@ -730,7 +743,7 @@ function renderAll(){renderNet();
   if(TAB==='hari')renderHari();if(TAB==='atur')renderAtur();if(TAB==='bon')renderBon();if(TAB==='saldo')renderSaldo();if(TAB==='rekap')renderRekap()}
 function goTab(t){TAB=t;$$('nav button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===(t==='saldo'?'rekap':t)));
   $$('.lpseg button').forEach(b=>b.classList.toggle('on',b.dataset.lp===t));$$('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));
-  window.scrollTo(0,0);renderAll();if(t==='bon')muatBon();if(t==='saldo')muatSaldo();if(t==='rekap')muatRekap()}
+  window.scrollTo(0,0);renderAll();if(t==='bon')muatBon().then(()=>muatWa(true));if(t==='saldo')muatSaldo();if(t==='rekap')muatRekap()}
 $$('nav button[data-t]').forEach(b=>b.onclick=()=>goTab(b.dataset.t));
 $$('.lpseg button').forEach(b=>b.onclick=()=>goTab(b.dataset.lp));
 function openOv(id){$(id).classList.add('on')}
@@ -773,11 +786,13 @@ function renderHari(){
     bn+=`<div class="banner kurang"><div>Data tidak lengkap: ${esc(d.hari.catatan_tutup||'')}${tak.length?'<br>Tidak dihitung: '+esc(tak.join(', ')):''}</div></div>`}
   if(kl==='libur')bn+=`<div class="banner abu">Libur / opname: ${esc(d.hari.catatan_tutup||'')}</div>`;
   const nErr=ST.antre.filter(x=>x.err).length;if(nErr)bn+=`<div class="banner red">${nErr} catatan ditolak server — lihat tanda merah</div>`;
+  const nWa=waBoleh()?WA.list.length:0;if(nWa)bn+=`<div class="banner wa">📩 ${nWa} nota dari WA menunggu dicatat<button data-wa="1">Lihat</button></div>`;
   if(tglMulai()&&TGL<tglMulai())bn+=`<div class="banner">Sebelum tanggal mulai pembukuan (${esc(tglPanjang(tglMulai()))})</div>`;
   $('#hBanner').innerHTML=bn;
   $$('#hBanner [data-go]').forEach(b=>b.onclick=()=>goTab(b.dataset.go));
   $$('#hBanner [data-tgl]').forEach(b=>b.onclick=()=>gantiTgl(b.dataset.tgl));
   $$('#hBanner [data-awal]').forEach(b=>b.onclick=bukaAwal);
+  $$('#hBanner [data-wa]').forEach(b=>b.onclick=()=>{segSet('bonSeg',(WA.list[0]||{}).tipe||'hutang');goTab('bon')});
   // kas: total uang + rincian per tempat
   const kas=(C().akun||[]).filter(a=>a.golongan==='kas'&&a.aktif);
   const totKas=d&&d.saldo?kas.reduce((x,a)=>x+(d.saldo.malam[a.kode]||0),0):null;
@@ -1178,6 +1193,7 @@ function renderBon(){const S=SALDO||C().saldo;
       return`<button class="it org${Number(a.saldo)?'':' nol'}" style="--w:${warnaAkun(a.kode)}" data-a="${esc(a.kode)}">${avatar(a.kode)}<div class="m"><div class="n">${esc(a.nama)}${st?notaTag(st):''}</div>${ns.length?`<div class="d">${ns.length} nota belum lunas${jt?' · jatuh tempo '+esc(tglPendek(jt)):''}</div>`:''}</div><div class="a">${rp(a.saldo)}</div></button>`}).join('')+'</div>':`<div class="empty">Belum ada ${M.siapa}</div>`);
   if(m!=='bon'){const pr=(C().nota||[]).filter(n=>n.jenis===m&&['terlambat','segera'].includes(n.status)).sort((a,b)=>a.jatuh_tempo<b.jatuh_tempo?-1:1);
     if(pr.length)$('#bonIsi').insertAdjacentHTML('afterbegin',`<div class="sec"><span>Perlu perhatian</span><span>${pr.length} nota</span></div><div class="list">`+pr.map(notaItem).join('')+'</div>');}
+  waRender(m);
   $$('#bonIsi [data-nota]').forEach(b=>b.onclick=()=>bukaNotaDet(b.dataset.nota));
   $$('#bonIsi [data-a]').forEach(b=>b.onclick=()=>bukaRiwayat(b.dataset.a));
   const boleh=bisaCatat()&&C().adaSaldoAwal;
@@ -1219,7 +1235,7 @@ function bukaNota(m,kode,pre){if(!online())return toast('Catat nota butuh intern
   $('#ntNo').value=pre.no||'';$('#ntKet').value=pre.catatan||'';$('#ntN').value=pre.nominal?ribuan(String(pre.nominal)):'';$('#ntBaris').innerHTML='';
   (pre.rincian&&pre.rincian.length?pre.rincian:[null,null]).forEach(ntBaris);segSet('ntMode',pre.rincian&&pre.rincian.length?'rinci':'nominal');ntMode();
   if(pre.jatuh_tempo){segSet('ntJtSeg','');$$('#ntJtSeg button').forEach(b=>b.classList.remove('on'));$('#ntJt').value=pre.jatuh_tempo}else{segSet('ntJtSeg','14');ntJtUbah()}
-  $('#ntLama').checked=false;$('#ntLamaTxt').textContent=hut?'Nota lama (barangnya sudah masuk sebelum pakai Buku Kas)':'Nota lama (jualannya sebelum pakai Buku Kas)';
+  $('#ntLama').checked=!!pre.lama;$('#ntLawan').disabled=!!pre.lama;$('#ntLamaTxt').textContent=hut?'Nota lama (barangnya sudah masuk sebelum pakai Buku Kas)':'Nota lama (jualannya sebelum pakai Buku Kas)';
   $('#ntErr').hidden=true;delete $('#ntSave').dataset.dobel;ntHitung();openOv('#ovNota')}
 function ntMode(){const r=segVal('ntMode')==='rinci';$('#ntNomW').hidden=r;$('#ntRinciW').hidden=!r;ntHitung()}
 $$('#ntMode button').forEach(b=>b.addEventListener('click',ntMode));$$('#ntJtSeg button').forEach(b=>b.addEventListener('click',ntJtUbah));
@@ -1258,6 +1274,71 @@ function bukaNotaDet(id){const n=(C().nota||[]).find(x=>x.id===id);if(!n)return;
   $$('#ndActs [data-nd]').forEach(b=>b.onclick=()=>{if(b.dataset.nd==='bayar'){$('#ovNotaDet').classList.remove('on');bukaBayarNota(n.akun,n.id)}else waBuka(notaTeks([n],n.pihak))});
   openOv('#ovNotaDet')}
 const waBuka=t=>window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
+// ───── Nota dari WA (A5): foto nota dikirim lewat WA ke KO AI, dicek & dicatat di sini ─────
+// KO AI tetap menyimpan data & fotonya. Di sini cuma: lihat, catat (jadi nota hutang/piutang), atau tolak.
+function waBoleh(){try{return !!KO.tok&&bisaCatat()}catch(e){return false}}
+const waUrl=p=>(KO.url||KO_URL)+'/api/kas/nota-masuk'+p;
+const tglSah=t=>/^\d{4}-\d\d-\d\d$/.test(t||'');
+async function waFetch(p,body){
+  const r=await fetch(waUrl(p),body?{method:'POST',headers:{authorization:'Bearer '+KO.tok,'content-type':'application/json'},body:JSON.stringify(body)}:{headers:{authorization:'Bearer '+KO.tok}});
+  let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok){const e=new Error(r.status===401?'Token KO AI salah':r.status===403?'Token ini tidak diizinkan ambil nota':r.status===409?'Nota ini sudah diambil / ditolak di tempat lain':(j.error||('HTTP '+r.status)));e.status=r.status;throw e}
+  return j}
+// Lapor ke KO AI nota mana yang sudah dicatat (disimpan dulu, dikirim ulang kalau sinyal putus)
+async function waTerimaKirim(){const q=KO.waT||{};
+  for(const [id,jid] of Object.entries(q)){try{await waFetch('/terima',{id,jurnal_id:jid});delete q[id]}catch(e){if([400,404,409].includes(e.status))delete q[id];else break}}
+  KO.waT=q;koSave_()}
+async function muatWa(paksa){if(!waBoleh()||!online())return;if(!paksa&&Date.now()-WA.at<60000)return;WA.at=Date.now();
+  try{await waTerimaKirim();let xs=await waFetch('');if(!Array.isArray(xs))xs=[];
+    // Sudah tercatat di Buku Kas tapi belum sempat dilapor → lapor ulang, jangan muncul lagi
+    const sdh=new Map((C().nota||[]).filter(n=>n.sumber&&n.sumber!=='manual').map(n=>[n.sumber,n.jurnal_id]));
+    for(const x of xs.filter(x=>sdh.has(x.id)))try{await waFetch('/terima',{id:x.id,jurnal_id:sdh.get(x.id)})}catch(e){}
+    WA.list=xs.filter(x=>!sdh.has(x.id)&&!(KO.waT||{})[x.id]);WA.err=''}
+  catch(e){WA.err=e.message==='Failed to fetch'?'Nggak bisa nyambung ke KO AI':pesan(e)}
+  if(TAB==='bon')renderBon();if(TAB==='hari')renderHari()}
+function waRender(m){const el=$('#waIsi');if(!el)return;if(!waBoleh()||m==='bon'){el.innerHTML='';return}
+  const xs=WA.list.filter(x=>x.tipe===m);
+  el.innerHTML=(WA.err?`<div class="banner red">Nota dari WA: ${esc(WA.err)}</div>`:'')+(xs.length?`<div class="sec"><span>📩 Masuk dari WA</span><span>${xs.length} nota</span></div><div class="list">`
+    +xs.map(x=>`<button class="it" data-wa="${esc(x.id)}"><div class="m"><div class="n">${esc(x.no_nota||'tanpa no.')} · ${esc(x.pihak||'?')}<span class="tag warn">Belum dicatat</span></div><div class="d">${tglSah(x.tgl)?esc(tglPendek(x.tgl)):'tanggal ?'}${tglSah(x.jatuh_tempo)?' · jatuh tempo '+esc(tglPendek(x.jatuh_tempo)):''}${x.rincian.length?' · '+x.rincian.length+' barang':''}</div></div><div class="a">${rp(x.nominal)}</div></button>`).join('')+'</div>':'');
+  $$('#waIsi [data-wa]').forEach(b=>b.onclick=()=>bukaWa(b.dataset.wa))}
+const waNm=t=>String(t||'').toLowerCase().replace(/^(hutang|piutang)\s+/,'').replace(/[^a-z0-9]/g,'');
+function waCocok(x){const k=waNm(x.pihak);if(!k)return null;
+  const a=(C().akun||[]).find(a=>a.aktif&&a.golongan===x.tipe&&!['2-101','1-301'].includes(a.kode)&&waNm(a.nama)===k);return a?a.kode:null}
+const waRinciPas=x=>x.rincian.length&&x.rincian.every(r=>r.qty>0)&&Math.round(x.rincian.reduce((a,r)=>a+r.qty*r.harga,0))===x.nominal;
+let WAX=null,WAURL=null;
+function bukaWa(id){const x=WA.list.find(y=>y.id===id);if(!x)return;WAX=x;const hut=x.tipe==='hutang',kode=waCocok(x),r=x.rincian;
+  $('#waJudul').textContent=(hut?'Nota hutang':'Nota piutang')+' dari WA';$('#waErr').hidden=true;
+  $('#waDet').innerHTML=`<div class="card" style="margin-top:8px"><table class="tbl">
+    <tr><td>${hut?'Supplier':'Pelanggan'}</td><td class="n">${esc(x.pihak||'—')}${x.pihak&&!kode?'<span class="tag warn">baru</span>':''}</td></tr>
+    <tr><td>No. nota</td><td class="n">${esc(x.no_nota||'—')}</td></tr>
+    <tr><td>Tanggal nota</td><td class="n">${tglSah(x.tgl)?esc(tglPanjang(x.tgl)):'—'}</td></tr>
+    <tr><td>Jatuh tempo</td><td class="n">${tglSah(x.jatuh_tempo)?esc(tglPanjang(x.jatuh_tempo)):'—'}</td></tr>
+    <tr class="tot"><td>Total</td><td class="n">${rp(x.nominal)}</td></tr></table>
+    ${x.catatan?`<div class="hint" style="margin-top:6px">${esc(x.catatan)}</div>`:''}</div>`
+    +(r.length?`<div class="sec"><span>Rincian barang</span><span>${r.length} baris</span></div><div class="card"><table class="tbl">`+r.map(y=>`<tr><td>${esc(y.nama)}<div class="hint" style="margin:0">${esc(String(y.qty))} × ${rp(y.harga)}</div></td><td class="n">${rp(Math.round(y.qty*y.harga))}</td></tr>`).join('')+'</table></div>'
+      +(waRinciPas(x)?'':'<div class="banner kurang">Jumlah rincian tidak sama dengan total. Yang dipakai totalnya saja, cek lagi di foto.</div>'):'')
+    +'<div class="hint" style="margin-top:8px">Angka di atas hasil baca KO AI dari foto. Cocokkan dulu sama fotonya sebelum dicatat.</div>';
+  $('#waFoto').innerHTML='<div class="hint">Memuat foto…</div>';waFotoMuat(x.id);openOv('#ovWa')}
+async function waFotoMuat(id){if(WAURL){URL.revokeObjectURL(WAURL);WAURL=null}
+  try{const r=await fetch(waUrl('/foto?id='+encodeURIComponent(id)),{headers:{authorization:'Bearer '+KO.tok}});if((WAX||{}).id!==id)return;
+    if(r.status===404){$('#waFoto').innerHTML='<div class="hint">Nota ini tidak ada fotonya</div>';return}
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const bl=await r.blob();if(!/^image\//.test(bl.type))throw new Error('bukan gambar');WAURL=URL.createObjectURL(bl);
+    $('#waFoto').innerHTML=`<a href="${WAURL}" target="_blank" rel="noopener"><img src="${WAURL}" alt="Foto nota"></a><div class="hint">Ketuk foto untuk memperbesar</div>`}
+  catch(e){if((WAX||{}).id===id)$('#waFoto').innerHTML='<div class="hint">Foto gagal dimuat'+(e.message==='Failed to fetch'?' (tidak ada sinyal)':'')+'</div>'}}
+$('#waCatat').onclick=()=>{const x=WAX;if(!x)return;if(!online())return toast('Catat nota butuh internet');if(hariIniTutup())return toast('Hari ini sudah ditutup. Nota bisa dicatat besok pagi.');
+  const kode=waCocok(x),t=today(),lama=!!(tglSah(x.tgl)&&tglMulai()&&x.tgl<tglMulai());
+  const ket=[tglSah(x.tgl)&&x.tgl!==t?'Tgl nota '+tglPendek(x.tgl):'',x.catatan].filter(Boolean).join(' · ').slice(0,300);
+  $('#ovWa').classList.remove('on');
+  bukaNota(x.tipe,kode,{sumber:x.id,no:x.no_nota,nominal:x.nominal,rincian:waRinciPas(x)?x.rincian:[],
+    jatuh_tempo:tglSah(x.jatuh_tempo)?(x.jatuh_tempo<t?t:x.jatuh_tempo):null,catatan:ket,pihakBaru:kode?null:x.pihak,lama,
+    selesai:jid=>{KO.waT={...(KO.waT||{}),[x.id]:jid};koSave_();WA.list=WA.list.filter(y=>y.id!==x.id);waTerimaKirim()}})};
+$('#waTolak').onclick=async()=>{const x=WAX;if(!x)return;
+  const al=prompt('Kenapa ditolak? (mis. dobel, bukan nota toko, foto salah)','Dobel / bukan nota toko');if(al===null)return;
+  const b=$('#waTolak');b.disabled=true;$('#waErr').hidden=true;
+  try{await waFetch('/tolak',{id:x.id,alasan:al.trim().slice(0,200)});WA.list=WA.list.filter(y=>y.id!==x.id);$('#ovWa').classList.remove('on');toast('Nota ditolak. Data & fotonya tetap tersimpan di KO AI.');renderAll()}
+  catch(e){$('#waErr').textContent=e.message==='Failed to fetch'?'Nggak bisa nyambung ke KO AI':pesan(e);$('#waErr').hidden=false}
+  b.disabled=false};
 function notaTeks(ns,pihak){const piu=ns[0]&&ns[0].jenis==='piutang',nm=pihak.replace(/^(Hutang|Piutang) /,'');
   const L=[piu?`Assalamu'alaikum ${nm}, berikut tagihan dari Albarokah Wangi:`:`*Rincian nota ${nm}*`,''];
   ns.forEach(n=>{L.push(`*Nota ${n.no_nota}* · ${tglPendek(n.tanggal)}${n.jatuh_tempo?' · jatuh tempo '+tglPendek(n.jatuh_tempo):''}`);
