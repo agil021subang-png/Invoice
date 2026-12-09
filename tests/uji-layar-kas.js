@@ -350,7 +350,7 @@ async function tungguTeks(page, sel, isi) {
   ok(k2.x > k1.x + k1.width && Math.abs(k2.y - k1.y) < 5, 'komputer: beranda dua kolom (uang kiri, grafik kanan)');
   await page.click('#bPlus'); await page.waitForSelector('#ovPlus.on');
   const sb = await page.locator('#ovPlus .sheet').boundingBox();
-  ok(sb.y > 20 && sb.x > 400, 'komputer: jendela muncul di tengah layar');
+  ok(sb.y > 20 && sb.x > nb.width && Math.abs(sb.x + sb.width / 2 - 720) < 150, 'komputer: jendela muncul di tengah layar');
   await page.keyboard.press('Escape'); await page.waitForSelector('#ovPlus.on', { state: 'detached' }).catch(() => {});
   ok(await page.locator('#ovPlus.on').count() === 0, 'komputer: Esc menutup jendela');
   await page.screenshot({ path: SHOT + '/8-komputer.png' });
