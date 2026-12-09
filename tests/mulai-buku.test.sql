@@ -112,6 +112,50 @@ select tes.gagal($$select keuangan.catat(gen_random_uuid(), (now() at time zone 
 select tes.sama((select parfum from keuangan.ringkasan_harian((now() at time zone 'Asia/Jakarta')::date, (now() at time zone 'Asia/Jakarta')::date)), 1000000::bigint, 'ringkasan: jualan parfum');
 select tes.sama((select altul from keuangan.ringkasan_harian((now() at time zone 'Asia/Jakarta')::date, (now() at time zone 'Asia/Jakarta')::date)), 500000::bigint, 'ringkasan: jualan altul');
 select tes.sama((select count(*) from keuangan.ringkasan_harian((now() at time zone 'Asia/Jakarta')::date - 6, (now() at time zone 'Asia/Jakarta')::date))::int, 7, 'ringkasan: satu baris per hari');
+-- Nota hutang/piutang + cicilan (pengganti app Tagihan)
+select keuangan.catat_nota('10000000-0000-0000-0000-000000000001', '21000000-0000-0000-0000-000000000001', (now() at time zone 'Asia/Jakarta')::date, 'pagi',
+  'belanja_tempo', '2-102', '1-401', 'INV-77', (now() at time zone 'Asia/Jakarta')::date + 14, 1000000,
+  '[{"nama":"Botol 30ml","qty":200,"harga":2500},{"nama":"Bibit melati","qty":1,"harga":500000}]', 'kiriman pagi');
+select tes.sama((select status from keuangan.v_nota where no_nota = 'INV-77'), 'belum_lunas', 'nota baru: belum lunas');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '2-102'), 2500000::bigint, 'nota belanja tempo menambah hutang Parfex');
+select tes.sama((keuangan.catat_nota('10000000-0000-0000-0000-000000000001', '21000000-0000-0000-0000-000000000001', (now() at time zone 'Asia/Jakarta')::date, 'pagi',
+  'belanja_tempo', '2-102', '1-401', 'INV-77', null, 1000000))->>'status', 'sudah_ada', 'kirim ulang nota → tidak dobel');
+select tes.gagal($$select keuangan.catat_nota(gen_random_uuid(), gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi',
+  'belanja_tempo', '2-102', '1-401', 'X', null, 900000, '[{"nama":"A","qty":1,"harga":800000}]')$$, 'Total rincian tidak sama');
+select tes.gagal($$select keuangan.catat_nota(gen_random_uuid(), gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi',
+  'belanja_tempo', '2-102', '1-401', '  ', null, 1000)$$, 'No. nota wajib');
+select tes.gagal($$select keuangan.catat_nota(gen_random_uuid(), gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi',
+  'jual_tempo', '2-102', '4-122', 'X1', null, 1000)$$, 'tidak cocok');
+select tes.gagal($$select keuangan.catat_nota(gen_random_uuid(), gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi',
+  'belanja_tempo', '2-101', '1-401', 'X2', null, 1000)$$, 'bukan akun umum');
+select tes.gagal($$select keuangan.catat_nota(gen_random_uuid(), gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi',
+  'belanja_tempo', '2-102', '1-401', 'X3', (now() at time zone 'Asia/Jakarta')::date - 1, 1000)$$, 'Jatuh tempo tidak boleh sebelum');
+-- Nota lama dari Tagihan (sumber unik) + terlambat
+select keuangan.catat_nota('10000000-0000-0000-0000-000000000002', '21000000-0000-0000-0000-000000000002', (now() at time zone 'Asia/Jakarta')::date, 'pagi',
+  'piutang_awal', '1-701', null, 'T-5', (now() at time zone 'Asia/Jakarta')::date, 400000, '[]', null, 'tagihan:abc');
+select tes.gagal($$select keuangan.catat_nota(gen_random_uuid(), gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi',
+  'piutang_awal', '1-701', null, 'T-5', null, 400000, '[]', null, 'tagihan:abc')$$, 'sudah pernah dicatat');
+select tes.sama((select status from keuangan.v_nota where no_nota = 'T-5'), 'segera', 'jatuh tempo hari ini → segera');
+-- Cicilan
+select keuangan.bayar_nota('30000000-0000-0000-0000-000000000001', (now() at time zone 'Asia/Jakarta')::date, 'pagi', '1-103',
+  '[{"nota":"10000000-0000-0000-0000-000000000001","jumlah":400000}]', 'cicilan 1');
+select tes.sama((select sisa from keuangan.v_nota where no_nota = 'INV-77'), 600000::bigint, 'cicilan 1: sisa nota Rp600.000');
+select tes.sama((select saldo from keuangan.v_saldo_akun where kode = '2-102'), 2100000::bigint, 'cicilan mengurangi hutang Parfex');
+select tes.sama((keuangan.bayar_nota('30000000-0000-0000-0000-000000000001', (now() at time zone 'Asia/Jakarta')::date, 'pagi', '1-103',
+  '[{"nota":"10000000-0000-0000-0000-000000000001","jumlah":400000}]'))->>'status', 'sudah_ada', 'kirim ulang cicilan → tidak dobel');
+select tes.gagal($$select keuangan.bayar_nota(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', '1-103',
+  '[{"nota":"10000000-0000-0000-0000-000000000001","jumlah":600001}]')$$, 'melebihi sisanya');
+select tes.gagal($$select keuangan.bayar_nota(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', '1-103',
+  '[{"nota":"10000000-0000-0000-0000-000000000001","jumlah":1},{"nota":"10000000-0000-0000-0000-000000000002","jumlah":1}]')$$, 'hanya untuk satu');
+select tes.gagal($$select keuangan.bayar_nota(gen_random_uuid(), (now() at time zone 'Asia/Jakarta')::date, 'pagi', '2-102',
+  '[{"nota":"10000000-0000-0000-0000-000000000001","jumlah":1}]')$$, 'kas mana');
+select keuangan.bayar_nota('30000000-0000-0000-0000-000000000002', (now() at time zone 'Asia/Jakarta')::date, 'malam', '1-102',
+  '[{"nota":"10000000-0000-0000-0000-000000000002","jumlah":400000}]');
+select tes.sama((select status from keuangan.v_nota where no_nota = 'T-5'), 'lunas', 'piutang lunas');
+select tes.sama((select jsonb_array_length(cicilan) from keuangan.v_nota where no_nota = 'INV-77'), 1, 'riwayat cicilan per nota');
+select tes.gagal($$update keuangan.nota set nominal = 1 where no_nota = 'INV-77'$$, 'permission denied');
 reset role;
 select tes.sama((select selisih from keuangan.v_cek_buku), 0::bigint, 'buku seimbang');
+select tes.gagal($$update keuangan.nota set nominal = 1 where no_nota = 'INV-77'$$, 'tidak bisa diubah');
+select tes.gagal($$delete from keuangan.nota_bayar$$, 'tidak bisa diubah');
 \echo 'SEMUA UJI MULAI BUKU LULUS'

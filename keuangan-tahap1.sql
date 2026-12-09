@@ -877,12 +877,180 @@ select coalesce(sum(debit), 0)::bigint as total_debit,
        coalesce(sum(debit) - sum(kredit), 0)::bigint as selisih
 from keuangan.jurnal_baris;
 
+-- ───────────────────────── Nota hutang / piutang (pengganti app Tagihan) ─────────────────────────
+-- Satu nota = satu jurnal (belanja_tempo / jual_tempo / hutang_awal / piutang_awal) ke akun pihak.
+-- Cicilan = jurnal bayar_hutang / bayar_piutang yang dialokasikan ke nota (nota_bayar).
+-- Sisa nota = nominal − cicilan. Nota & cicilan tidak bisa diubah/dihapus (salah → koreksi).
+
+create table if not exists keuangan.nota (
+  id          uuid primary key,
+  jenis       text not null check (jenis in ('hutang','piutang')),
+  akun        text not null references keuangan.akun(kode),
+  no_nota     text not null check (length(btrim(no_nota)) between 1 and 60),
+  tanggal     date not null,
+  jatuh_tempo date check (jatuh_tempo is null or jatuh_tempo >= tanggal),
+  nominal     bigint not null check (nominal > 0),
+  rincian     jsonb not null default '[]'::jsonb check (jsonb_typeof(rincian) = 'array'),
+  catatan     text check (catatan is null or length(catatan) <= 300),
+  sumber      text not null default 'manual' check (length(sumber) <= 80),
+  jurnal_id   uuid not null unique references keuangan.jurnal(id),
+  dibuat_oleh uuid default auth.uid(),
+  dibuat_pada timestamptz not null default now()
+);
+create index if not exists nota_akun on keuangan.nota (akun, tanggal);
+create unique index if not exists nota_sumber on keuangan.nota (sumber) where sumber <> 'manual';
+
+create table if not exists keuangan.nota_bayar (
+  nota_id     uuid not null references keuangan.nota(id),
+  jurnal_id   uuid not null references keuangan.jurnal(id),
+  jumlah      bigint not null check (jumlah > 0),
+  dibuat_pada timestamptz not null default now(),
+  primary key (nota_id, jurnal_id)
+);
+
+drop trigger if exists tolak_ubah on keuangan.nota;
+create trigger tolak_ubah before update or delete on keuangan.nota
+  for each row execute function keuangan.tolak_ubah();
+drop trigger if exists tolak_ubah on keuangan.nota_bayar;
+create trigger tolak_ubah before update or delete on keuangan.nota_bayar
+  for each row execute function keuangan.tolak_ubah();
+
+-- Catat nota baru. p_jenis_jurnal: belanja_tempo | jual_tempo | hutang_awal | piutang_awal.
+-- p_lawan: akun persediaan (belanja_tempo) / penjualan (jual_tempo); diabaikan untuk *_awal (pakai Modal Kiai 3-101).
+-- p_rincian: [{"nama":"Botol 30ml","qty":10,"harga":2500}] — boleh kosong. Kirim ulang id sama → sudah_ada.
+create or replace function keuangan.catat_nota(
+  p_id uuid, p_jurnal_id uuid, p_tanggal date, p_sesi text, p_jenis_jurnal text,
+  p_akun text, p_lawan text, p_no_nota text, p_jatuh_tempo date, p_nominal bigint,
+  p_rincian jsonb default '[]'::jsonb, p_catatan text default null, p_sumber text default 'manual'
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_akun keuangan.akun; v_jenis text; v_baris jsonb; v_r jsonb; v_ada keuangan.nota; v_ket text;
+begin
+  perform keuangan.wajib_admin();
+  if p_id is null or p_jurnal_id is null then raise exception 'id wajib diisi'; end if;
+
+  select * into v_ada from keuangan.nota where id = p_id;
+  if found then
+    if v_ada.jurnal_id = p_jurnal_id and v_ada.nominal = p_nominal and v_ada.akun = p_akun then
+      return jsonb_build_object('id', p_id, 'status', 'sudah_ada');
+    end if;
+    raise exception 'id nota % sudah dipakai nota lain', p_id;
+  end if;
+  if coalesce(p_sumber, 'manual') <> 'manual' and exists (select 1 from keuangan.nota where sumber = p_sumber) then
+    raise exception 'Nota dari % sudah pernah dicatat', p_sumber;
+  end if;
+
+  select * into v_akun from keuangan.akun where kode = p_akun;
+  if not found or v_akun.golongan not in ('hutang','piutang') then raise exception 'Pilih supplier / pelanggan'; end if;
+  if p_akun in ('2-101','1-301') then raise exception 'Pilih nama supplier / pelanggan, bukan akun umum'; end if;
+  v_jenis := v_akun.golongan;
+  if coalesce(btrim(p_no_nota), '') = '' then raise exception 'No. nota wajib diisi'; end if;
+  if p_nominal is null or p_nominal <= 0 then raise exception 'Nominal harus lebih dari 0'; end if;
+  if p_jatuh_tempo < p_tanggal then raise exception 'Jatuh tempo tidak boleh sebelum tanggal nota'; end if;
+
+  -- Rincian: kalau diisi, totalnya harus sama dengan nominal
+  if p_rincian is null or jsonb_typeof(p_rincian) <> 'array' then raise exception 'Rincian harus berupa daftar'; end if;
+  if jsonb_array_length(p_rincian) > 200 then raise exception 'Rincian terlalu banyak (maks. 200 baris)'; end if;
+  for v_r in select * from jsonb_array_elements(p_rincian) loop
+    if coalesce(btrim(v_r->>'nama'), '') = '' or coalesce((v_r->>'qty')::numeric, 0) <= 0 or coalesce((v_r->>'harga')::numeric, -1) < 0 then
+      raise exception 'Rincian barang tidak lengkap (nama, jumlah, harga)';
+    end if;
+  end loop;
+  if jsonb_array_length(p_rincian) > 0 and
+     (select round(sum((x->>'qty')::numeric * (x->>'harga')::numeric)) from jsonb_array_elements(p_rincian) x) <> p_nominal then
+    raise exception 'Total rincian tidak sama dengan nominal nota';
+  end if;
+
+  v_ket := 'Nota ' || btrim(p_no_nota) || coalesce(' · ' || nullif(btrim(p_catatan), ''), '');
+  if p_jenis_jurnal = 'belanja_tempo' and v_jenis = 'hutang' then
+    v_baris := jsonb_build_array(jsonb_build_object('akun', p_lawan, 'debit', p_nominal), jsonb_build_object('akun', p_akun, 'kredit', p_nominal));
+  elsif p_jenis_jurnal = 'hutang_awal' and v_jenis = 'hutang' then
+    v_baris := jsonb_build_array(jsonb_build_object('akun', '3-101', 'debit', p_nominal), jsonb_build_object('akun', p_akun, 'kredit', p_nominal));
+  elsif p_jenis_jurnal = 'jual_tempo' and v_jenis = 'piutang' then
+    v_baris := jsonb_build_array(jsonb_build_object('akun', p_akun, 'debit', p_nominal), jsonb_build_object('akun', p_lawan, 'kredit', p_nominal));
+  elsif p_jenis_jurnal = 'piutang_awal' and v_jenis = 'piutang' then
+    v_baris := jsonb_build_array(jsonb_build_object('akun', p_akun, 'debit', p_nominal), jsonb_build_object('akun', '3-101', 'kredit', p_nominal));
+  else
+    raise exception 'Jenis % tidak cocok untuk %', p_jenis_jurnal, v_akun.nama;
+  end if;
+
+  perform keuangan.catat(p_jurnal_id, p_tanggal, p_sesi, p_jenis_jurnal, v_ket, v_baris, null);
+  insert into keuangan.nota (id, jenis, akun, no_nota, tanggal, jatuh_tempo, nominal, rincian, catatan, sumber, jurnal_id)
+  values (p_id, v_jenis, p_akun, btrim(p_no_nota), p_tanggal, p_jatuh_tempo, p_nominal, p_rincian,
+          nullif(btrim(p_catatan), ''), coalesce(nullif(btrim(p_sumber), ''), 'manual'), p_jurnal_id);
+  return jsonb_build_object('id', p_id, 'status', 'ok');
+end $$;
+
+-- Bayar (cicil) satu atau beberapa nota milik satu pihak sekaligus.
+-- p_alokasi: [{"nota":"<uuid>","jumlah":500000}, ...]; p_kas: akun kas/bank yang dipakai.
+create or replace function keuangan.bayar_nota(
+  p_jurnal_id uuid, p_tanggal date, p_sesi text, p_kas text, p_alokasi jsonb, p_keterangan text default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_a jsonb; v_nota keuangan.nota; v_akun text; v_jenis text; v_tot bigint := 0; v_sisa bigint; v_n bigint; v_no text := '';
+begin
+  perform keuangan.wajib_admin();
+  if p_jurnal_id is null then raise exception 'id wajib diisi'; end if;
+  if exists (select 1 from keuangan.nota_bayar where jurnal_id = p_jurnal_id) then
+    return jsonb_build_object('id', p_jurnal_id, 'status', 'sudah_ada');
+  end if;
+  if p_alokasi is null or jsonb_typeof(p_alokasi) <> 'array' or jsonb_array_length(p_alokasi) = 0 then
+    raise exception 'Pilih nota yang dibayar';
+  end if;
+  if (select golongan from keuangan.akun where kode = p_kas) is distinct from 'kas' then raise exception 'Pilih dibayar dari / masuk ke kas mana'; end if;
+
+  for v_a in select * from jsonb_array_elements(p_alokasi) loop
+    select * into v_nota from keuangan.nota where id = (v_a->>'nota')::uuid for update;
+    if not found then raise exception 'Nota tidak ditemukan'; end if;
+    if v_akun is null then v_akun := v_nota.akun; v_jenis := v_nota.jenis;
+    elsif v_akun <> v_nota.akun then raise exception 'Satu pembayaran hanya untuk satu supplier / pelanggan'; end if;
+    v_n := (v_a->>'jumlah')::bigint;
+    if v_n is null or v_n <= 0 then raise exception 'Jumlah bayar harus lebih dari 0'; end if;
+    v_sisa := v_nota.nominal - coalesce((select sum(jumlah) from keuangan.nota_bayar where nota_id = v_nota.id), 0);
+    if v_n > v_sisa then raise exception 'Bayar nota % melebihi sisanya (%)', v_nota.no_nota, v_sisa; end if;
+    v_tot := v_tot + v_n;
+    v_no := v_no || case when v_no = '' then '' else ', ' end || v_nota.no_nota;
+  end loop;
+
+  perform keuangan.catat(p_jurnal_id, p_tanggal, p_sesi,
+    case v_jenis when 'hutang' then 'bayar_hutang' else 'bayar_piutang' end,
+    'Bayar nota ' || v_no || coalesce(' · ' || nullif(btrim(p_keterangan), ''), ''),
+    case v_jenis when 'hutang'
+      then jsonb_build_array(jsonb_build_object('akun', v_akun, 'debit', v_tot), jsonb_build_object('akun', p_kas, 'kredit', v_tot))
+      else jsonb_build_array(jsonb_build_object('akun', p_kas, 'debit', v_tot), jsonb_build_object('akun', v_akun, 'kredit', v_tot)) end,
+    null);
+  insert into keuangan.nota_bayar (nota_id, jurnal_id, jumlah)
+  select (x->>'nota')::uuid, p_jurnal_id, (x->>'jumlah')::bigint from jsonb_array_elements(p_alokasi) x;
+  return jsonb_build_object('id', p_jurnal_id, 'status', 'ok', 'total', v_tot);
+end $$;
+
+-- Daftar nota + terbayar + sisa + status jatuh tempo (WIB).
+create or replace view keuangan.v_nota with (security_invoker = true) as
+select n.id, n.jenis, n.akun, a.nama as pihak, n.no_nota, n.tanggal, n.jatuh_tempo, n.nominal, n.rincian, n.catatan, n.sumber, n.jurnal_id,
+       coalesce(b.terbayar, 0)::bigint as terbayar,
+       (n.nominal - coalesce(b.terbayar, 0))::bigint as sisa,
+       coalesce(b.cicilan, '[]'::jsonb) as cicilan,
+       case when n.nominal - coalesce(b.terbayar, 0) <= 0 then 'lunas'
+            when n.jatuh_tempo is null then 'belum_lunas'
+            when n.jatuh_tempo < (now() at time zone 'Asia/Jakarta')::date then 'terlambat'
+            when n.jatuh_tempo <= (now() at time zone 'Asia/Jakarta')::date + 7 then 'segera'
+            else 'belum_lunas' end as status
+from keuangan.nota n
+join keuangan.akun a on a.kode = n.akun
+left join lateral (
+  select sum(nb.jumlah) as terbayar,
+         jsonb_agg(jsonb_build_object('tanggal', j.tanggal, 'no', j.no, 'jumlah', nb.jumlah) order by j.tanggal, j.no) as cicilan
+  from keuangan.nota_bayar nb join keuangan.jurnal j on j.id = nb.jurnal_id
+  where nb.nota_id = n.id) b on true;
+
 -- ───────────────────────── Hak akses (RLS) ─────────────────────────
 
 do $$
 declare t text;
 begin
-  foreach t in array array['pengguna','pengaturan','akun','jenis','hari_buku','jurnal','jurnal_baris','rekonsiliasi_kas','audit_log'] loop
+  foreach t in array array['pengguna','pengaturan','akun','jenis','hari_buku','jurnal','jurnal_baris','rekonsiliasi_kas','audit_log','nota','nota_bayar'] loop
     execute format('alter table keuangan.%I enable row level security', t);
     execute format('drop policy if exists baca on keuangan.%I', t);
     if t = 'pengguna' then
@@ -909,5 +1077,7 @@ grant execute on function keuangan.mutasi_periode(date, date)                   
 grant execute on function keuangan.atur_margin(numeric, numeric, numeric)              to authenticated;
 grant execute on function keuangan.tambah_bon(text)                                    to authenticated;
 grant execute on function keuangan.tambah_pihak(text, text)                            to authenticated;
+grant execute on function keuangan.catat_nota(uuid, uuid, date, text, text, text, text, text, date, bigint, jsonb, text, text) to authenticated;
+grant execute on function keuangan.bayar_nota(uuid, date, text, text, jsonb, text)     to authenticated;
 grant execute on function keuangan.mulai_buku(uuid, jsonb, jsonb)                      to authenticated;
 grant execute on function keuangan.ringkasan_harian(date, date)                         to authenticated;
