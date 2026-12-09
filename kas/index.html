@@ -269,11 +269,20 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
 @media (min-width:2300px){html{zoom:1.3}}
 .banner.wa{border-color:rgba(60,220,150,.35)}
 .waFoto{margin-top:6px;text-align:center}.waFoto img{max-width:100%;max-height:52vh;border-radius:12px;border:1px solid var(--line);background:#fff}
+#bTanya{font-size:12px;font-weight:600;padding:6px 12px;border-radius:200px;background:var(--card);border:1px solid var(--line);color:inherit;margin-right:8px;cursor:pointer;white-space:nowrap}
+#tyChat{max-height:50vh;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.tyU{align-self:flex-end;background:rgba(40,170,230,.18);border:1px solid rgba(40,170,230,.35);padding:8px 12px;border-radius:14px 14px 4px 14px;max-width:85%;white-space:pre-wrap}
+.tyA{align-self:flex-start;background:var(--card);border:1px solid var(--line);padding:10px 12px;border-radius:14px 14px 14px 4px;max-width:96%;font-size:14px;line-height:1.5;overflow-x:auto}
+.tyA .tbl{margin:6px 0;font-size:13px}
+.tyContoh{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chip{border:1px solid var(--line);background:var(--card);color:inherit;border-radius:99px;padding:7px 12px;font-size:13px;cursor:pointer}
+.tyIn{display:flex;gap:8px;align-items:flex-end;margin-top:8px}.tyIn textarea{flex:1;resize:none;min-height:0}.tyIn .btn{width:auto;padding-left:18px;padding-right:18px}
+.cGrup{grid-column:1/-1}#cPilih .sec.cGrup{margin:10px 0 0}#cPilih .hint.cGrup{margin:0}
 </style>
 </head>
 <body>
 <header class="hdr">
   <div style="flex:1"><h1>Buku Kas</h1><small id="hdrSub">AB Wangi</small></div>
+  <button id="bTanya" hidden aria-label="Tanya AI">✨ Tanya AI</button>
   <span class="net" id="netTxt">…</span>
 </header>
 
@@ -418,6 +427,17 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
     <div class="warn" id="cErr" hidden></div>
     <div class="grid2" style="margin-top:14px"><button class="btn" id="cBack">Ganti jenis</button><button class="btn pri" id="cSave">Simpan</button></div>
   </div>
+</div></div>
+
+<!-- ✨ Tanya AI -->
+<div class="ov" id="ovTanya"><div class="sheet">
+  <div class="shd"><h2>✨ Tanya AI</h2><button class="x" data-close>✕</button></div>
+  <div class="hint" style="margin-top:-6px">Jawaban cuma dari data Buku Kas. Kalau datanya nggak ada, AI bilang nggak ada. Angka yang belum bisa dicek diberi tanda <span class="tag warn">Perlu dicek</span>. Diproses AI Cloudflare lewat KO AI, tidak ke Gemini / Groq / Z.ai.</div>
+  <div id="tyChat"></div>
+  <div id="tyContoh" class="tyContoh"></div>
+  <div class="warn" id="tyErr" hidden></div>
+  <div class="tyIn"><textarea class="f" id="tyQ" rows="2" maxlength="600" placeholder="mis. pengeluaran minggu ini apa aja?"></textarea><button class="btn pri" id="tyKirim">Kirim</button></div>
+  <button class="btn kecil wide" id="tyBaru" style="margin-top:8px" hidden>Mulai obrolan baru</button>
 </div></div>
 
 <!-- Menu catat (tombol + di tengah) -->
@@ -614,7 +634,7 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
 
 <script>
 'use strict';
-const APP_VER='kas-2.4';
+const APP_VER='kas-2.5';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -739,7 +759,7 @@ function renderNet(){const n=ST.antre.length,e=$('#netTxt');
   e.textContent=(navigator.onLine?(mengirim?'Mengirim…':'Online'):'Offline')+(n?' · '+n+' belum terkirim':'')}
 function renderAll(){renderNet();
   const me=C().me;$('#hdrSub').textContent=me?(me.nama+' · '+me.peran):'AB Wangi';
-  $('#bPlus').style.visibility=bisaCatat()?'visible':'hidden';
+  $('#bPlus').style.visibility=bisaCatat()?'visible':'hidden';$('#bTanya').hidden=!tanyaBoleh();
   if(TAB==='hari')renderHari();if(TAB==='atur')renderAtur();if(TAB==='bon')renderBon();if(TAB==='saldo')renderSaldo();if(TAB==='rekap')renderRekap()}
 function goTab(t){TAB=t;$$('nav button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===(t==='saldo'?'rekap':t)));
   $$('.lpseg button').forEach(b=>b.classList.toggle('on',b.dataset.lp===t));$$('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));
@@ -849,6 +869,11 @@ const URUT=['jual_manual','belanja_barang','biaya','pindah_uang','bon_keluar','b
 const KET_WAJIB={belanja_tempo:'No. nota',jual_tempo:'No. nota',barang_modal:'Nama barang',modal_masuk:'Keterangan modal',belanja_barang:'Supplier / isi belanja',biaya:'Untuk apa',bon_keluar:'Untuk apa'};
 const ketKurang=(k,ket)=>KET_WAJIB[k]&&ket.replace(/\s/g,'').length<3;
 let CJ=null,CPRE={};
+// "Catat lainnya": yang sering dipakai di atas; yang sudah punya tombol sendiri di bawah
+const C_GRUP=[['Sering dipakai',['bon_bayar','pindah_uang','modal_masuk','prive']],
+  ['Hutang / piutang',['belanja_tempo','bayar_hutang','jual_tempo','bayar_piutang'],'Bayar nota tertentu lebih baik lewat tab Bon → Hutang / Piutang, supaya sisa notanya ikut berkurang.'],
+  ['Jarang',['zakat','barang_modal','barang_rusak']],
+  ['Sudah ada tombolnya sendiri',['jual_manual','belanja_barang','biaya','bon_keluar']]];
 function pilihan(gol){return(C().akun||[]).filter(a=>a.aktif&&(gol.includes('*')||gol.includes(a.golongan)))}
 function selectAkun(id,opts,pre){if(opts.length===1)return`<div class="fix" id="${id}" data-v="${esc(opts[0].kode)}">${esc(opts[0].nama)}</div>`;
   return`<select class="f" id="${id}"><option value="">— pilih —</option>${opts.map(a=>`<option value="${esc(a.kode)}"${a.kode===pre?' selected':''}>${esc(a.nama)}</option>`).join('')}</select>`}
@@ -856,8 +881,10 @@ const valAkun=id=>{const e=$('#'+id);return e?(e.tagName==='SELECT'?e.value:e.da
 function bukaCatat(pre){
   if(!C().jenis){toast('Data belum dimuat — butuh internet sekali');return}
   CPRE=pre||{};segSet('cSesi',ST.sesi||sesiDefault());
-  $('#cPilih').innerHTML=URUT.filter(k=>jenis(k)).map(k=>`<button class="jbtn" data-k="${k}">${esc(jenis(k).nama)}</button>`).join('');
-  $$('#cPilih [data-k]').forEach(b=>b.onclick=()=>pilihJenis(b.dataset.k));
+  const sdh=new Set(C_GRUP.flatMap(g=>g[1])),grup=[...C_GRUP,['Lainnya',URUT.filter(k=>!sdh.has(k))]];
+  $('#cPilih').innerHTML=grup.map(([j,ks,h])=>{const b=ks.filter(k=>jenis(k));return b.length?`<div class="sec cGrup"><span>${j}</span></div>`+(h?`<div class="hint cGrup">${h}</div>`:'')+b.map(k=>`<button class="jbtn" data-k="${k}">${esc(jenis(k).nama)}</button>`).join(''):''}).join('');
+  // Nota baru (tempo) hari ini lewat form nota supaya sisa nota & jatuh tempo tercatat
+  $$('#cPilih [data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;if((k==='belanja_tempo'||k==='jual_tempo')&&TGL===today()){$('#ovCatat').classList.remove('on');return bukaNota(k==='belanja_tempo'?'hutang':'piutang')}pilihJenis(k)});
   $('#cTitle').textContent='Catat · '+tglPanjang(TGL);
   if(CPRE.jenis)pilihJenis(CPRE.jenis);else{CJ=null;$('#cPilih').hidden=false;$('#cForm').hidden=true}
   delete $('#cSave').dataset.dobel;openOv('#ovCatat')}
@@ -1274,6 +1301,60 @@ function bukaNotaDet(id){const n=(C().nota||[]).find(x=>x.id===id);if(!n)return;
   $$('#ndActs [data-nd]').forEach(b=>b.onclick=()=>{if(b.dataset.nd==='bayar'){$('#ovNotaDet').classList.remove('on');bukaBayarNota(n.akun,n.id)}else waBuka(notaTeks([n],n.pihak))});
   openOv('#ovNotaDet')}
 const waBuka=t=>window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
+// ───── ✨ Tanya AI (B): jawab HANYA dari data Buku Kas, lewat KO AI (Cloudflare Workers AI saja) ─────
+// Cuma admin & cadangan (pembukuan). Data dikirim saat bertanya saja, tidak disimpan di HP / di sini.
+function tanyaBoleh(){try{return !!KO.tok&&bisaCatat()}catch(e){return false}}
+let TY={riw:[],busy:false};
+const TY_CONTOH=['Pengeluaran bulan ini apa aja?','Bon siapa yang paling besar?','Hutang yang jatuh tempo minggu ini?','Jualan per sektor bulan ini?','Hari apa yang selisih uangnya paling besar?'];
+function bukaTanya(){if(!tanyaBoleh())return;$('#tyErr').hidden=true;tyRender();openOv('#ovTanya');setTimeout(()=>$('#tyQ').focus(),60)}
+const tbHtml=r=>'<table class="tbl">'+r.map((c,i)=>'<tr>'+c.map(x=>i?`<td>${x}</td>`:`<td><b>${x}</b></td>`).join('')+'</tr>').join('')+'</table>';
+function mdMini(t){const out=[];let tb=null;const sel=l=>l.trim().replace(/^\||\|$/g,'').split('|').map(x=>x.trim());
+  for(const l of esc(t).split('\n')){if(/\|/.test(l)&&sel(l).length>1){if(/^[\s|:-]+$/.test(l))continue;(tb=tb||[]).push(sel(l));continue}
+    if(tb){out.push(tbHtml(tb));tb=null}out.push(l)}
+  if(tb)out.push(tbHtml(tb));
+  return out.join('<br>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/<\/table><br>/g,'</table>')}
+function tyRender(){
+  $('#tyChat').innerHTML=TY.riw.map(m=>m.role==='user'?`<div class="tyU">${esc(m.content)}</div>`
+    :`<div class="tyA">${mdMini(m.content)}${m.cek&&m.cek.length?'<div style="margin-top:6px"><span class="tag warn" style="margin:0">Perlu dicek</span></div>':''}</div>`).join('')+(TY.busy?'<div class="tyA hint">Lagi mikir…</div>':'');
+  $('#tyContoh').innerHTML=TY.riw.length?'':TY_CONTOH.map(q=>`<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+  $$('#tyContoh [data-q]').forEach(b=>b.onclick=()=>{$('#tyQ').value=b.dataset.q;tyKirim()});
+  $('#tyBaru').hidden=!TY.riw.length||TY.busy;$('#tyKirim').disabled=TY.busy;const c=$('#tyChat');c.scrollTop=c.scrollHeight}
+// Data untuk AI: saldo akun, nota belum lunas, ringkasan per bulan, status hari, catatan bulan ini + 2 bulan sebelumnya (dipotong dari yang lama kalau kebesaran)
+async function tyKonteks(){const t=today(),mulai=tglMulai();let d0=addD(t.slice(0,8)+'01',-40).slice(0,8)+'01';if(mulai&&mulai>d0)d0=mulai;
+  const [sal,jb,nt,hr]=await Promise.all([get('v_saldo_akun?select=kode,nama,golongan,saldo&order=kode.asc'),
+    semuaBaris('v_buku_harian?select=no,tanggal,jenis,jenis_nama,akun,debit,kredit,keterangan&tanggal=gte.'+d0+'&tanggal=lte.'+t+'&order=no.asc'),
+    get('v_nota?select=no_nota,pihak,jenis,tanggal,jatuh_tempo,nominal,sisa,status&status=neq.lunas&order=tanggal.asc'),
+    get('hari_buku?select=tanggal,status,kelengkapan,catatan_tutup&tanggal=gte.'+d0+'&order=tanggal.asc')]);
+  const nm=k=>(akun(k)||{}).nama||k,kel=k=>(akun(k)||{}).kelompok||'',N=v=>Math.round(Number(v||0));
+  const H=['Hari ini: '+t+' ('+tglPanjang(t)+'). Buku Kas mulai: '+(mulai||'-')+'. Catatan di bawah: '+d0+' s/d '+t+'.','Semua angka Rupiah bulat, tanpa titik.',
+    '','SALDO AKUN SEKARANG (kode | nama | golongan | saldo)',...sal.filter(a=>N(a.saldo)).map(a=>`${a.kode} | ${a.nama} | ${a.golongan} | ${N(a.saldo)}`),
+    '','NOTA HUTANG / PIUTANG BELUM LUNAS (no nota | pihak | jenis | tanggal | jatuh tempo | total | sisa | status)',...(nt.length?nt.map(n=>`${n.no_nota} | ${n.pihak} | ${n.jenis} | ${n.tanggal} | ${n.jatuh_tempo||'-'} | ${N(n.nominal)} | ${N(n.sisa)} | ${n.status}`):['(tidak ada)'])];
+  const bl={};for(const b of jb){const k=kel(b.akun),bln=b.tanggal.slice(0,7);let key=null,v=0;
+    if(k==='pendapatan'){key='jualan '+nm(b.akun);v=N(b.kredit)-N(b.debit)}else if(k==='beban'){key='biaya '+nm(b.akun);v=N(b.debit)-N(b.kredit)}
+    else if(['belanja_barang','belanja_tempo'].includes(b.jenis)&&N(b.debit)){key='belanja '+nm(b.akun);v=N(b.debit)}
+    if(key)bl[bln+' | '+key]=(bl[bln+' | '+key]||0)+v}
+  H.push('','RINGKASAN PER BULAN (bulan | jenis + akun | jumlah)',...Object.keys(bl).sort().map(k=>k+' | '+bl[k]));
+  H.push('','STATUS HARI (tanggal | status | kelengkapan | catatan)',...hr.map(h=>`${h.tanggal} | ${h.status} | ${h.kelengkapan||'-'} | ${(h.catatan_tutup||'').slice(0,60)}`));
+  const rows=jb.map(b=>`${b.no} | ${b.tanggal} | ${b.jenis_nama} | ${nm(b.akun)} | ${N(b.debit)} | ${N(b.kredit)} | ${String(b.keterangan||'').slice(0,60)}`);
+  let head=H.join('\n'),sisa=56000-head.length;const ambil=[];
+  for(let i=rows.length-1;i>=0&&sisa>rows[i].length;i--){sisa-=rows[i].length+1;ambil.unshift(rows[i])}
+  return head+'\n\nCATATAN (No. | tanggal | jenis | akun | debit | kredit | keterangan)'+(ambil.length<rows.length?' — catatan paling lama tidak ikut (kebanyakan)':'')+'\n'+ambil.join('\n')}
+async function tyKirim(){const q=$('#tyQ').value.trim(),err=t=>{$('#tyErr').textContent=t;$('#tyErr').hidden=false};$('#tyErr').hidden=true;
+  if(TY.busy)return;if(q.length<2)return err('Tulis pertanyaannya dulu');
+  if(!online())return err('Tanya AI butuh internet. Coba lagi pas ada sinyal.');
+  TY.busy=true;const riwayat=TY.riw.slice(-6).map(m=>({role:m.role,content:m.content}));TY.riw.push({role:'user',content:q});$('#tyQ').value='';tyRender();
+  try{const konteks=await tyKonteks();
+    const r=await fetch((KO.url||KO_URL)+'/api/kas/tanya',{method:'POST',headers:{authorization:'Bearer '+KO.tok,'content-type':'application/json'},body:JSON.stringify({pertanyaan:q,konteks,riwayat})});
+    let j={};try{j=await r.json()}catch(e){}
+    if(!r.ok)throw new Error(r.status===401?'Token KO AI salah':r.status===403?'Token ini tidak diizinkan tanya AI':r.status===429?'Kebanyakan pertanyaan jam ini (maks 60). Coba lagi nanti.'
+      :r.status===503?'AI yang aman untuk data uang sedang tidak aktif. Coba lagi nanti.':r.status===413?'Datanya kebesaran untuk dikirim':('KO AI error (HTTP '+r.status+')'));
+    if(!j.jawaban)throw new Error('KO AI tidak memberi jawaban');
+    TY.riw.push({role:'assistant',content:String(j.jawaban),cek:Array.isArray(j.angka_tak_terverifikasi)?j.angka_tak_terverifikasi:[]})}
+  catch(e){TY.riw.pop();$('#tyQ').value=q;err(e.message==='Failed to fetch'?'Nggak bisa nyambung ke KO AI':pesan(e))}
+  TY.busy=false;tyRender()}
+$('#bTanya').onclick=bukaTanya;$('#tyKirim').onclick=tyKirim;
+$('#tyQ').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();tyKirim()}});
+$('#tyBaru').onclick=()=>{TY.riw=[];$('#tyErr').hidden=true;tyRender();$('#tyQ').focus()};
 // ───── Nota dari WA (A5): foto nota dikirim lewat WA ke KO AI, dicek & dicatat di sini ─────
 // KO AI tetap menyimpan data & fotonya. Di sini cuma: lihat, catat (jadi nota hutang/piutang), atau tolak.
 function waBoleh(){try{return !!KO.tok&&bisaCatat()}catch(e){return false}}
