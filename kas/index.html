@@ -139,7 +139,7 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
 .rowk{background:var(--white);border-radius:var(--ra);padding:12px;margin-bottom:8px}
 .rowk .t{display:flex;justify-content:space-between;gap:8px;font-weight:500}
 .rowk .t span{font-weight:400;color:var(--mute);font-size:13px}
-.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}.anTbl{font-size:13px}.anTbl th{text-align:left;font-size:11px;font-weight:600;color:var(--mute);padding:4px 6px 8px;white-space:nowrap}.anTbl th.n{text-align:right}.anTbl td.n{white-space:nowrap}
 .tbl td{padding:9px 2px;border-bottom:1px solid rgba(32,32,32,.08);vertical-align:top}
 .tbl td.n{text-align:right;white-space:nowrap;font-weight:500}
 .tbl tr.tot td{font-weight:600;border-bottom:0}
@@ -337,7 +337,7 @@ body.locked .lock{display:flex}body.locked>*:not(.lock):not(#toast){visibility:h
 
   <!-- ───── Rekap bulanan ───── -->
   <section class="tab" id="t-rekap">
-    <div class="seg lpseg"><button data-lp="rekap">Bulanan</button><button data-lp="saldo">Neraca</button></div>
+    <div class="seg lpseg"><button data-lp="rekap">Bulanan</button><button data-lp="saldo">Neraca</button><button data-lp="analisa">Analisa</button></div>
     <div class="dbar">
       <button id="rkPrev" aria-label="Bulan sebelumnya">‹</button>
       <div class="dlab"><b id="rkBln"></b><span class="hint" style="margin:0">rekap bulan Masehi</span></div>
@@ -351,8 +351,18 @@ body.locked .lock{display:flex}body.locked>*:not(.lock):not(#toast){visibility:h
 
   <!-- ───── Saldo ───── -->
   <section class="tab" id="t-saldo">
-    <div class="seg lpseg"><button data-lp="rekap">Bulanan</button><button data-lp="saldo">Neraca</button></div>
+    <div class="seg lpseg"><button data-lp="rekap">Bulanan</button><button data-lp="saldo">Neraca</button><button data-lp="analisa">Analisa</button></div>
     <div id="saldoIsi"></div>
+  </section>
+
+  <!-- ───── Analisa: tren 6 bulan, per supplier / pelanggan, umur hutang / piutang ───── -->
+  <section class="tab" id="t-analisa">
+    <div class="seg lpseg"><button data-lp="rekap">Bulanan</button><button data-lp="saldo">Neraca</button><button data-lp="analisa">Analisa</button></div>
+    <div id="anTren"></div>
+    <div class="seg" id="anSeg" style="margin-top:14px"><button data-v="hutang" class="on">Hutang supplier</button><button data-v="piutang">Piutang pelanggan</button></div>
+    <div id="anUmur"></div>
+    <div id="anPihak"></div>
+    <button class="btn wide" id="anCsv" style="margin-top:12px">Unduh analisa (Excel)</button>
   </section>
 
   <!-- ───── Atur ───── -->
@@ -692,7 +702,7 @@ body.locked .lock{display:flex}body.locked>*:not(.lock):not(#toast){visibility:h
 
 <script>
 'use strict';
-const APP_VER='kas-2.8';
+const APP_VER='kas-2.9';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -818,10 +828,10 @@ function renderNet(){const n=ST.antre.length,e=$('#netTxt');
 function renderAll(){renderNet();
   const me=C().me;$('#hdrSub').textContent=me?(me.nama+' · '+me.peran):'AB Wangi';
   $('#bPlus').style.visibility=bisaCatat()?'visible':'hidden';$('#bTanya').hidden=!tanyaBoleh();
-  if(TAB==='hari')renderHari();if(TAB==='atur')renderAtur();if(TAB==='bon')renderBon();if(TAB==='saldo')renderSaldo();if(TAB==='rekap')renderRekap()}
-function goTab(t){TAB=t;$$('nav button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===(t==='saldo'?'rekap':t)));
+  if(TAB==='hari')renderHari();if(TAB==='atur')renderAtur();if(TAB==='bon')renderBon();if(TAB==='saldo')renderSaldo();if(TAB==='rekap')renderRekap();if(TAB==='analisa')renderAnalisa()}
+function goTab(t){TAB=t;$$('nav button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===(t==='saldo'||t==='analisa'?'rekap':t)));
   $$('.lpseg button').forEach(b=>b.classList.toggle('on',b.dataset.lp===t));$$('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));
-  window.scrollTo(0,0);renderAll();if(t==='bon')muatBon().then(()=>muatWa(true));if(t==='saldo')muatSaldo();if(t==='rekap')muatRekap()}
+  window.scrollTo(0,0);renderAll();if(t==='bon')muatBon().then(()=>muatWa(true));if(t==='saldo')muatSaldo();if(t==='rekap')muatRekap();if(t==='analisa')muatAnalisa()}
 $$('nav button[data-t]').forEach(b=>b.onclick=()=>goTab(b.dataset.t));
 $$('.lpseg button').forEach(b=>b.onclick=()=>goTab(b.dataset.lp));
 function openOv(id){$(id).classList.add('on')}
@@ -1917,6 +1927,59 @@ function renderRekap(){$('#rkBln').textContent=blnNama(BLN);$('#rkNext').disable
       +(s.note?`<div class="hint" style="margin-top:6px">${esc(s.note)}</div>`:'')+'</div></div>'}).join('')}
 $('#rkPrev').onclick=()=>{BLN=geserBln(BLN,-1);muatRekap()};
 $('#rkNext').onclick=()=>{BLN=geserBln(BLN,1);muatRekap()};
+// ───── Analisa (C5): tren 6 bulan, per supplier / pelanggan, umur hutang / piutang ─────
+// Semua dari data yang sudah ada: ringkasan_harian (server), v_nota & saldo akun. Tidak ada tabel baru.
+let AN={mode:'hutang'},AN_ROWS={tren:[],pihak:[],umur:[]};
+async function muatAnalisa(){renderAnalisa();if(!online()||!C().me)return;
+  const akhir=today(),awal=geserBln(akhir.slice(0,7),-5)+'-01',dari=tglMulai()&&tglMulai()>awal?tglMulai():awal;
+  try{const [xs]=await Promise.all([dari<=akhir?rpc('ringkasan_harian',{p_dari:dari,p_sampai:akhir}):[],muatSaldo()]);
+    C().analisa={dari,sampai:akhir,xs};save()}
+  catch(e){if(!e.net)toast(pesan(e),4000)}
+  renderAnalisa()}
+const UMUR=[['blm','Belum jatuh tempo','hijau'],['u30','Lewat / umur ≤ 30 hari','emas'],['u60','Lewat / umur 31–60 hari','oranye'],['u90','Lewat / umur > 60 hari','merah'],['tn','Saldo tanpa nota','abu']];
+// Nota tanpa jatuh tempo: dihitung dari tanggal nota.
+function umurNota(n,hr){const d=Math.round((new Date(hr)-new Date(n.jatuh_tempo||n.tanggal))/864e5);
+  return n.jatuh_tempo&&d<=0?'blm':!n.jatuh_tempo&&d<=0?'u30':d<=30?'u30':d<=60?'u60':'u90'}
+function hitungPihak(m){const hr=today(),ns=C().nota||[];
+  return (C().akun||[]).filter(a=>a.golongan===m).map(a=>{const n=ns.filter(x=>x.akun===a.kode),buka=n.filter(x=>Number(x.sisa)>0),u={blm:0,u30:0,u60:0,u90:0,tn:0};
+    buka.forEach(x=>u[umurNota(x,hr)]+=Number(x.sisa));const sisaN=buka.reduce((s,x)=>s+Number(x.sisa),0),saldo=saldoAk(a.kode);u.tn=saldo-sisaN;
+    return{kode:a.kode,nama:a.nama.replace(/^(Hutang|Piutang) /,''),jml:n.length,buka:buka.length,tot:n.reduce((s,x)=>s+Number(x.nominal),0),byr:n.reduce((s,x)=>s+Number(x.terbayar),0),saldo,u,
+      jt:buka.filter(x=>x.jatuh_tempo).reduce((m,x)=>!m||x.jatuh_tempo<m?x.jatuh_tempo:m,null),tnp:buka.filter(x=>!x.jatuh_tempo).reduce((m,x)=>!m||x.tanggal<m?x.tanggal:m,null)}})
+    .filter(r=>r.jml||r.saldo).sort((a,b)=>b.saldo-a.saldo||b.tot-a.tot)}
+function renderAnalisa(){const A=C().analisa,m=AN.mode,hut=m==='hutang';
+  $$('#anSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===m));
+  // 1) Tren 6 bulan
+  if(!A){$('#anTren').innerHTML='<div class="empty">'+(online()?'Memuat…':'Butuh internet untuk memuat analisa')+'</div>';AN_ROWS.tren=[]}
+  else{const per={};A.xs.forEach(x=>{const b=x.tanggal.slice(0,7),p=per[b]=per[b]||{b,j:0,bl:0,by:0};p.j+=Number(x.parfum)+Number(x.altul)+Number(x.quran);p.bl+=Number(x.belanja);p.by+=Number(x.biaya)});
+    const bs=Object.values(per).sort((a,b)=>a.b<b.b?-1:1),ini=today().slice(0,7),bn=b=>BULAN[Number(b.slice(5))-1];AN_ROWS.tren=bs;
+    $('#anTren').innerHTML=`<div class="chart"><div class="t"><b>Tren ${bs.length} bulan</b><span>sejak ${esc(tglPendek(A.dari))}</span></div>`
+      +(bs.length>1?grafBatang(bs.map(p=>({l:bn(p.b).slice(0,3),a:p.j,b:p.bl}))):'<div class="hint">Grafik muncul setelah ada 2 bulan data.</div>')+'</div>'
+      +`<div class="card" style="margin-top:10px;overflow-x:auto"><table class="tbl anTbl"><tr><th>Bulan</th><th class="n">Jualan</th><th class="n">Belanja barang</th><th class="n">Biaya toko</th></tr>`
+      +bs.map((p,i)=>{const lalu=bs[i-1],ch=lalu&&lalu.j>0&&p.b!==ini?Math.round((p.j-lalu.j)/lalu.j*100):null;
+        return`<tr><td>${esc(bn(p.b))}${p.b===ini?' <span class="tag">berjalan</span>':''}</td><td class="n">${rp(p.j)}${ch!=null?`<div class="hint" style="margin:0;color:${ch<0?'var(--red)':'var(--hijau,#16a34a)'}">${ch>0?'+':''}${ch}%</div>`:''}</td><td class="n">${rp(p.bl)}</td><td class="n">${rp(p.by)}</td></tr>`}).join('')
+      +'</table><div class="hint" style="margin-top:6px">Belanja barang termasuk belanja tempo (saat notanya dicatat). Persen = jualan dibanding bulan sebelumnya; bulan berjalan belum dibandingkan.'+(tglMulai()&&tglMulai()>geserBln(today().slice(0,7),-5)+'-01'?' Bulan sebelum mulai pakai Buku Kas tidak ditampilkan.':'')+'</div></div>'}
+  // 2) Umur hutang / piutang
+  const rs=hitungPihak(m),tot={blm:0,u30:0,u60:0,u90:0,tn:0};rs.forEach(r=>UMUR.forEach(([k])=>tot[k]+=r.u[k]));
+  const sisa=rs.reduce((s,r)=>s+r.saldo,0);AN_ROWS.pihak=rs;AN_ROWS.umur=UMUR.map(([k,l])=>[l,tot[k]]);
+  $('#anUmur').innerHTML=`<div class="chart"><div class="t"><b>Umur ${hut?'hutang ke supplier':'piutang pelanggan'}</b><span>${rp(sisa)}</span></div>`
+    +(sisa>0?grafDonat(UMUR.filter(([k])=>tot[k]>0).map(([k,l,c])=>({l,v:tot[k],c}))):`<div class="hint">Tidak ada ${hut?'hutang':'piutang'} yang belum lunas.</div>`)
+    +(tot.u90>0?`<div class="banner red" style="margin-top:8px">${rp(tot.u90)} sudah lewat jatuh tempo (atau umurnya, kalau tanpa jatuh tempo) lebih dari 60 hari${hut?'':' — tagih dulu'}.</div>`:'')
+    +'<div class="hint" style="margin-top:6px">Lewat = hari sejak jatuh tempo. Nota tanpa jatuh tempo dihitung umurnya dari tanggal nota. "Saldo tanpa nota" = hutang/piutang lama atau catatan tanpa nota.</div></div>';
+  // 3) Per supplier / pelanggan
+  $('#anPihak').innerHTML=`<div class="sec"><span>Per ${hut?'supplier':'pelanggan'}</span><span>${rs.length} ${hut?'supplier':'pelanggan'}</span></div>`
+    +(rs.length?'<div class="list">'+rs.map(r=>{const tel=r.u.u60+r.u.u90;
+      return`<button class="it" data-an="${esc(r.kode)}"><div class="m"><div class="n">${titikAk(r.kode)}${esc(r.nama)}${r.u.u90>0?'<span class="tag bad">lewat > 60 hari</span>':tel>0?'<span class="tag warn">lewat 31–60 hari</span>':''}</div>
+        <div class="d">${r.jml} nota · total ${rp(r.tot)} · ${hut?'dibayar':'diterima'} ${rp(r.byr)}${r.buka?' · '+r.buka+' belum lunas':''}${r.jt?' · jatuh tempo '+(r.jt<today()?'lewat sejak ':'terdekat ')+esc(tglPendek(r.jt)):''}${r.tnp?' · tanpa jatuh tempo sejak '+esc(tglPendek(r.tnp)):''}</div></div><div class="a">${rp(r.saldo)}</div></button>`}).join('')+'</div>'
+      :`<div class="empty">Belum ada ${hut?'supplier':'pelanggan'} dengan nota / saldo.</div>`)
+    +`<div class="hint">Sisa = saldo ${hut?'hutang':'piutang'} sekarang. Belanja yang langsung lunas tidak masuk daftar ini (tidak dicatat per supplier). Ketuk nama untuk riwayat lengkap.</div>`;
+  $$('#anPihak [data-an]').forEach(b=>b.onclick=()=>bukaRiwayat(b.dataset.an))}
+$$('#anSeg button').forEach(b=>b.onclick=()=>{AN.mode=b.dataset.v;renderAnalisa()});
+$('#anCsv').onclick=()=>{const hut=AN.mode==='hutang',rows=[['Analisa Buku Kas · '+tglPanjang(today())],[],['Tren per bulan'],['Bulan','Jualan','Belanja barang','Biaya toko']];
+  AN_ROWS.tren.forEach(p=>rows.push([blnNama(p.b),p.j,p.bl,p.by]));
+  rows.push([],['Umur '+(hut?'hutang':'piutang')],['Kelompok','Nilai'],...AN_ROWS.umur);
+  rows.push([],['Per '+(hut?'supplier':'pelanggan')],['Nama','Jumlah nota','Total nota',hut?'Dibayar':'Diterima','Sisa',...UMUR.map(u=>u[1])]);
+  AN_ROWS.pihak.forEach(r=>rows.push([r.nama,r.jml,r.tot,r.byr,r.saldo,...UMUR.map(([k])=>r.u[k])]));
+  unduh('analisa-'+(hut?'hutang':'piutang')+'-'+today()+'.csv',rows)};
 // CSV untuk Excel (Indonesia): pemisah titik koma, UTF-8 dengan BOM. Teks diawali = + - @ diberi ' supaya tidak dijalankan sebagai rumus.
 function csvSel(v){if(v==null)return'';if(typeof v==='number')return String(v);v=String(v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;
   return/[;"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
