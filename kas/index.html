@@ -145,6 +145,9 @@ label.lb{display:block;font-size:12px;font-weight:500;color:var(--steel);margin:
 .tbl tr.tot td{font-weight:600;border-bottom:0}
 [data-rf]{cursor:pointer}.tbl tr[data-rf] td.n::after,.st[data-rf] .l::after,.sec [data-rf]::after{content:' ›';color:var(--mute);font-weight:400}
 .leg [data-rf]{cursor:pointer;text-decoration:underline dotted var(--mute);text-underline-offset:3px}
+.ntRow{display:grid;grid-template-columns:1fr 64px 110px 34px;gap:6px;margin-top:6px}.ntRow .f{margin:0}.ntRow button{background:none;color:var(--mute);font-size:18px}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:1px;background:rgba(255,255,255,.06);color:var(--mute)}.tag.bad{background:rgba(255,90,90,.15);color:#ff8a8a}.tag.warn{background:rgba(255,190,70,.15);color:#ffc965}.tag.ok{background:rgba(60,220,150,.13);color:#5fe3a8}
+.bnRow{display:grid;grid-template-columns:1fr 130px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.bnRow .f{margin:0}
 .rcTgl{font-size:12px;color:var(--mute);margin:14px 2px 2px;font-weight:600}
 .it .sal{font-size:11px;color:var(--mute);font-weight:400;margin-top:2px}
 .sheet .card,.sheet .tbl{background:var(--white)}
@@ -283,7 +286,7 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
   <!-- ───── Bon ───── -->
   <section class="tab" id="t-bon">
     <div class="seg" id="bonSeg"><button data-v="bon" class="on">Bon</button><button data-v="hutang">Hutang</button><button data-v="piutang">Piutang</button></div>
-    <div class="grid2" id="tgActs" hidden><button class="btn pri" id="bPihakBaru">+ Supplier baru</button><button class="btn" id="bTgCatat">Belanja tempo</button></div>
+    <div class="grid2" id="tgActs" hidden><button class="btn pri" id="bTgCatat">+ Nota baru</button><button class="btn" id="bPihakBaru">+ Supplier baru</button></div>
     <div class="grid2" id="bonActs" hidden><button class="btn pri" id="bBonBaru">+ Orang bon baru</button><button class="btn" id="bPisah">Pisah / pindah bon</button></div>
     <div id="bonIsi"></div>
     <button class="btn wide" id="bBonLama" hidden>+ Bon lama yang belum tercatat</button>
@@ -493,6 +496,45 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
   <select class="f" id="rwBln" aria-label="Pilih bulan" style="margin-top:10px" hidden></select>
   <div id="rwIsi" style="margin-top:10px"></div>
   <div class="grid2" id="rwKirim" style="margin-top:12px" hidden><button class="btn wa" id="rwWa">Kirim rincian lewat WA</button><button class="btn" id="rwCsv">Unduh (Excel)</button></div>
+</div></div>
+
+<!-- Nota hutang / piutang -->
+<div class="ov" id="ovNota"><div class="sheet">
+  <div class="shd"><h2 id="ntJudul">Nota baru</h2><button class="x" data-close>✕</button></div>
+  <div class="hint" id="ntTgl"></div>
+  <label class="lb" for="ntPihak" id="ntPihakLbl">Supplier</label><select class="f" id="ntPihak"></select>
+  <input class="f" id="ntPihakBaru" placeholder="Nama baru" maxlength="60" autocomplete="off" style="margin-top:6px" hidden>
+  <label class="lb" for="ntNo">No. nota (wajib)</label><input class="f" id="ntNo" maxlength="60" autocomplete="off" placeholder="mis. INV-123">
+  <label class="lb" for="ntLawan" id="ntLawanLbl">Barang masuk ke</label><select class="f" id="ntLawan"></select>
+  <label class="lb">Jatuh tempo</label>
+  <div class="seg" id="ntJtSeg"><button data-v="">Tanpa</button><button data-v="7">7 hari</button><button data-v="14" class="on">14 hari</button><button data-v="30">30 hari</button></div>
+  <input class="f" type="date" id="ntJt" aria-label="Tanggal jatuh tempo" style="margin-top:6px">
+  <div class="seg" id="ntMode" style="margin-top:12px"><button data-v="nominal" class="on">Total saja</button><button data-v="rinci">Rincian barang</button></div>
+  <div id="ntNomW"><label class="lb" for="ntN">Total nota (Rp)</label><input class="f big" id="ntN" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+  <div id="ntRinciW" hidden><div id="ntBaris"></div><button class="btn kecil wide" id="ntTambah" style="margin-top:6px">+ Baris barang</button></div>
+  <div class="hint" id="ntTot"></div>
+  <label class="lb" for="ntKet">Catatan (boleh kosong)</label><input class="f" id="ntKet" maxlength="300" autocomplete="off">
+  <label class="cek" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="ntLama"> <span id="ntLamaTxt">Nota lama (barangnya sudah masuk sebelum pakai Buku Kas)</span></label>
+  <div class="warn" id="ntErr" hidden></div>
+  <button class="btn pri wide" id="ntSave">Simpan nota</button>
+</div></div>
+
+<div class="ov" id="ovNotaDet"><div class="sheet">
+  <div class="shd"><h2 id="ndJudul">Nota</h2><button class="x" data-close>✕</button></div>
+  <div id="ndIsi"></div>
+  <div class="grid2" id="ndActs" style="margin-top:12px"></div>
+</div></div>
+
+<div class="ov" id="ovBayarNota"><div class="sheet">
+  <div class="shd"><h2 id="bnJudul">Bayar nota</h2><button class="x" data-close>✕</button></div>
+  <div class="hint" id="bnTgl"></div>
+  <label class="lb" for="bnTot">Jumlah dibayar (Rp)</label><input class="f big" id="bnTot" inputmode="numeric" autocomplete="off" placeholder="0">
+  <div class="hint">Dibagi otomatis ke nota paling lama dulu. Angka per nota bisa diubah.</div>
+  <div id="bnList" style="margin-top:8px"></div>
+  <label class="lb" for="bnKas" id="bnKasLbl">Dibayar dari</label><select class="f" id="bnKas"></select>
+  <label class="lb" for="bnKet">Keterangan (boleh kosong)</label><input class="f" id="bnKet" maxlength="200" autocomplete="off" placeholder="mis. transfer BCA">
+  <div class="warn" id="bnErr" hidden></div>
+  <button class="btn pri wide" id="bnSave">Simpan pembayaran</button>
 </div></div>
 
 <!-- Rincian angka (ketuk angka total) -->
@@ -1071,7 +1113,8 @@ $('#ttBtn').onclick=async()=>{
 // ───── Bon ─────
 let SALDO=null;
 async function muatSaldo(){if(!online())return;try{const [s,c]=await Promise.all([get('v_saldo_akun?select=*&order=kode.asc'),get('v_cek_buku?select=*')]);
-  SALDO={akun:s,cek:c[0]||null};C().saldo=SALDO;save();renderAll()}catch(e){if(!e.net)toast(pesan(e),4000)}}
+  SALDO={akun:s,cek:c[0]||null};C().saldo=SALDO;save();renderAll()}catch(e){if(!e.net)toast(pesan(e),4000)}
+  try{C().nota=await get('v_nota?select=*&order=tanggal.asc,no_nota.asc');save();if(TAB==='bon')renderBon()}catch(e){}}
 const muatBon=muatSaldo;
 // Tab Bon juga memuat hutang supplier & piutang pelanggan (gabungan app Tagihan).
 const TG={bon:{total:'Total bon internal',per:'Per orang',siapa:'orang'},
@@ -1086,13 +1129,17 @@ function renderBon(){const S=SALDO||C().saldo;
   const tot=xs.reduce((a,x)=>a+Number(x.saldo),0),ada=xs.filter(a=>Number(a.saldo)!==0).length;
   $('#bonIsi').innerHTML=`<div class="card"><div class="hint">${M.total}</div><div style="font-size:22px;font-weight:800">${rp(tot)}</div>${m!=='bon'?`<div class="hint">${ada} ${M.siapa} belum lunas</div>`:''}</div>
     <div class="sec"><span>${M.per}</span><span>saldo sekarang</span></div>`+(xs.length?'<div class="list">'+
-    xs.map(a=>`<button class="it" data-a="${esc(a.kode)}"><div class="m"><div class="n">${esc(a.nama)}</div></div><div class="a">${rp(a.saldo)}</div></button>`).join('')+'</div>':`<div class="empty">Belum ada ${M.siapa}</div>`);
+    xs.map(a=>{const ns=notaBuka(a.kode),jt=ns.filter(n=>n.jatuh_tempo).map(n=>n.jatuh_tempo).sort()[0],st=ns.some(n=>n.status==='terlambat')?'terlambat':ns.some(n=>n.status==='segera')?'segera':'';
+      return`<button class="it" data-a="${esc(a.kode)}"><div class="m"><div class="n">${esc(a.nama)}${st?notaTag(st):''}</div>${ns.length?`<div class="d">${ns.length} nota belum lunas${jt?' · jatuh tempo '+esc(tglPendek(jt)):''}</div>`:''}</div><div class="a">${rp(a.saldo)}</div></button>`}).join('')+'</div>':`<div class="empty">Belum ada ${M.siapa}</div>`);
+  if(m!=='bon'){const pr=(C().nota||[]).filter(n=>n.jenis===m&&['terlambat','segera'].includes(n.status)).sort((a,b)=>a.jatuh_tempo<b.jatuh_tempo?-1:1);
+    if(pr.length)$('#bonIsi').insertAdjacentHTML('afterbegin',`<div class="sec"><span>Perlu perhatian</span><span>${pr.length} nota</span></div><div class="list">`+pr.map(notaItem).join('')+'</div>');}
+  $$('#bonIsi [data-nota]').forEach(b=>b.onclick=()=>bukaNotaDet(b.dataset.nota));
   $$('#bonIsi [data-a]').forEach(b=>b.onclick=()=>bukaRiwayat(b.dataset.a));
   const boleh=bisaCatat()&&C().adaSaldoAwal;
   $('#bBonLama').hidden=!(boleh&&m==='bon');$('#bonActs').hidden=!(boleh&&m==='bon');$('#tgActs').hidden=!(boleh&&m!=='bon');
-  if(m!=='bon'){$('#bPihakBaru').textContent='+ '+M.baru;$('#bTgCatat').textContent=M.tempo}}
+  if(m!=='bon'){$('#bPihakBaru').textContent='+ '+M.baru;$('#bTgCatat').textContent=m==='hutang'?'+ Nota belanja tempo':'+ Nota jualan tempo'}}
 $$('#bonSeg button').forEach(b=>b.addEventListener('click',()=>{segSet('bonSeg',b.dataset.v);renderBon()}));
-$('#bTgCatat').onclick=()=>{const M=TG[segVal('bonSeg')];goTab('hari');bukaCatat({jenis:M.jenisTempo})};
+$('#bTgCatat').onclick=()=>bukaNota(segVal('bonSeg'));
 $('#bPihakBaru').onclick=()=>bukaPihakBaru(segVal('bonSeg'));
 let BB='bon';
 function bukaPihakBaru(m){BB=m;const M=TG[m];
@@ -1101,6 +1148,97 @@ function bukaPihakBaru(m){BB=m;const M=TG[m];
     :'Satu '+M.siapa+' = satu akun sendiri, saldonya mulai Rp0. Isi lewat "'+M.tempo+'", lalu catat pembayarannya dari riwayat '+M.siapa+'.';
   $('#bbNama').placeholder=m==='hutang'?'mis. Parfex':m==='piutang'?'mis. Kia Parfum':'mis. Kak Hiba';
   $('#bbNama').value='';$('#bbErr').hidden=true;openOv('#ovBonBaru');setTimeout(()=>$('#bbNama').focus(),60)}
+// ───── Nota hutang / piutang (pengganti app Tagihan) ─────
+const NST={lunas:['Lunas','ok'],terlambat:['Lewat jatuh tempo','bad'],segera:['Segera jatuh tempo','warn'],belum_lunas:['Belum lunas','']};
+const notaTag=st=>`<span class="tag ${NST[st][1]}">${NST[st][0]}</span>`;
+const notaBuka=kode=>(C().nota||[]).filter(n=>n.akun===kode&&n.status!=='lunas');
+const notaItem=n=>`<button class="it" data-nota="${esc(n.id)}"><div class="m"><div class="n">${esc(n.no_nota)} · ${esc(n.pihak.replace(/^(Hutang|Piutang) /,''))}${notaTag(n.status)}</div>
+  <div class="d">${esc(tglPendek(n.tanggal))}${n.jatuh_tempo?' · jatuh tempo '+esc(tglPanjang(n.jatuh_tempo)):''}${Number(n.terbayar)?' · dibayar '+rp(n.terbayar):''}</div></div><div class="a">${rp(n.sisa)}</div></button>`;
+let NT={m:'hutang'};
+const ntJtUbah=()=>{const v=segVal('ntJtSeg');$('#ntJt').value=v?addD(today(),Number(v)):''};
+function ntBaris(r){const d=document.createElement('div');d.className='ntRow';
+  d.innerHTML=`<input class="f" data-nn placeholder="Nama barang" maxlength="80"><input class="f" data-nq inputmode="decimal" placeholder="Jml"><input class="f" data-nh inputmode="numeric" placeholder="Harga"><button aria-label="Hapus baris">✕</button>`;
+  if(r){d.querySelector('[data-nn]').value=r.nama||'';d.querySelector('[data-nq]').value=r.qty||'';d.querySelector('[data-nh]').value=r.harga?ribuan(String(r.harga)):''}
+  d.querySelector('[data-nh]').addEventListener('input',e=>{liveRp(e.target);ntHitung()});d.querySelector('[data-nq]').addEventListener('input',ntHitung);
+  d.querySelector('button').onclick=()=>{d.remove();ntHitung()};$('#ntBaris').appendChild(d)}
+function ntRincian(){return $$('#ntBaris .ntRow').map(r=>({nama:r.querySelector('[data-nn]').value.trim(),qty:Number(String(r.querySelector('[data-nq]').value).replace(',','.'))||0,harga:nilaiRp(r.querySelector('[data-nh]'))})).filter(r=>r.nama||r.qty||r.harga)}
+function ntTotal(){return segVal('ntMode')==='rinci'?Math.round(ntRincian().reduce((a,r)=>a+r.qty*r.harga,0)):nilaiRp($('#ntN'))}
+function ntHitung(){const t=ntTotal();$('#ntTot').textContent=t?'Total nota: '+rp(t):''}
+function bukaNota(m,kode,pre){if(!online())return toast('Catat nota butuh internet');if(hariIniTutup())return toast('Hari ini sudah ditutup. Nota bisa dicatat besok pagi.');
+  pre=pre||{};NT={m,id:uuid(),jid:uuid(),sumber:pre.sumber||'manual'};const hut=m==='hutang',ak=(C().akun||[]).filter(a=>a.aktif);
+  $('#ntJudul').textContent=hut?'Nota belanja tempo':'Nota jualan tempo';$('#ntTgl').textContent='Dicatat hari ini, '+tglPanjang(today())+'.';
+  $('#ntPihakLbl').textContent=hut?'Supplier':'Pelanggan';$('#ntLawanLbl').textContent=hut?'Barang masuk ke':'Jualan sektor';
+  $('#ntPihak').innerHTML='<option value="">— pilih —</option>'+ak.filter(a=>a.golongan===m&&!['2-101','1-301'].includes(a.kode)).map(a=>`<option value="${esc(a.kode)}">${esc(a.nama.replace(/^(Hutang|Piutang) /,''))}</option>`).join('')+'<option value="__baru">+ '+(hut?'Supplier':'Pelanggan')+' baru…</option>';
+  $('#ntPihak').value=kode||'';$('#ntPihakBaru').hidden=true;$('#ntPihakBaru').value=pre.pihakBaru||'';if(pre.pihakBaru&&!kode){$('#ntPihak').value='__baru';$('#ntPihakBaru').hidden=false}
+  $('#ntLawan').innerHTML=ak.filter(a=>a.golongan===(hut?'persediaan':'penjualan')).map(a=>`<option value="${esc(a.kode)}">${esc(a.nama)}</option>`).join('');
+  $('#ntNo').value=pre.no||'';$('#ntKet').value=pre.catatan||'';$('#ntN').value=pre.nominal?ribuan(String(pre.nominal)):'';$('#ntBaris').innerHTML='';
+  (pre.rincian&&pre.rincian.length?pre.rincian:[null,null]).forEach(ntBaris);segSet('ntMode',pre.rincian&&pre.rincian.length?'rinci':'nominal');ntMode();
+  if(pre.jatuh_tempo){segSet('ntJtSeg','');$$('#ntJtSeg button').forEach(b=>b.classList.remove('on'));$('#ntJt').value=pre.jatuh_tempo}else{segSet('ntJtSeg','14');ntJtUbah()}
+  $('#ntLama').checked=false;$('#ntLamaTxt').textContent=hut?'Nota lama (barangnya sudah masuk sebelum pakai Buku Kas)':'Nota lama (jualannya sebelum pakai Buku Kas)';
+  $('#ntErr').hidden=true;ntHitung();openOv('#ovNota')}
+function ntMode(){const r=segVal('ntMode')==='rinci';$('#ntNomW').hidden=r;$('#ntRinciW').hidden=!r;ntHitung()}
+$$('#ntMode button').forEach(b=>b.addEventListener('click',ntMode));$$('#ntJtSeg button').forEach(b=>b.addEventListener('click',ntJtUbah));
+$('#ntPihak').onchange=()=>{$('#ntPihakBaru').hidden=$('#ntPihak').value!=='__baru';if(!$('#ntPihakBaru').hidden)$('#ntPihakBaru').focus()};
+$('#ntN').addEventListener('input',e=>{liveRp(e.target);ntHitung()});$('#ntTambah').onclick=()=>ntBaris();
+$('#ntJt').addEventListener('change',()=>$$('#ntJtSeg button').forEach(b=>b.classList.remove('on')));
+$('#ntLama').onchange=()=>{$('#ntLawan').disabled=$('#ntLama').checked};
+$('#ntSave').onclick=async()=>{const err=t=>{$('#ntErr').textContent=t;$('#ntErr').hidden=false};$('#ntErr').hidden=true;
+  if(!online())return err('Butuh internet');if(hariIniTutup())return err('Hari ini sudah ditutup');
+  const hut=NT.m==='hutang';let pk=$('#ntPihak').value;const no=$('#ntNo').value.trim(),jt=$('#ntJt').value||null,rinci=segVal('ntMode')==='rinci'?ntRincian():[],tot=ntTotal();
+  if(!pk)return err('Pilih '+(hut?'supplier':'pelanggan'));const nmBaru=$('#ntPihakBaru').value.trim();if(pk==='__baru'&&!nmBaru)return err('Isi nama '+(hut?'supplier':'pelanggan')+' baru');
+  if(!no)return err('No. nota wajib diisi');
+  if(rinci.some(r=>!r.nama||!(r.qty>0)||!(r.harga>=0)))return err('Rincian barang belum lengkap (nama, jumlah, harga)');
+  if(segVal('ntMode')==='rinci'&&!rinci.length)return err('Isi rincian barang atau pilih "Total saja"');
+  if(!(tot>0))return err('Total nota harus lebih dari 0');if(tot>999999999999)return err('Nominal terlalu besar');
+  if(jt&&jt<today())return err('Jatuh tempo tidak boleh sebelum hari ini');
+  const b=$('#ntSave');b.disabled=true;
+  try{if(pk==='__baru'){pk=await rpc('tambah_pihak',{p_jenis:NT.m,p_nama:nmBaru});await muatMaster()}
+    const lama=$('#ntLama').checked;
+    await rpc('catat_nota',{p_id:NT.id,p_jurnal_id:NT.jid,p_tanggal:today(),p_sesi:sesiDefault(),p_jenis_jurnal:lama?(hut?'hutang_awal':'piutang_awal'):(hut?'belanja_tempo':'jual_tempo'),
+      p_akun:pk,p_lawan:lama?null:$('#ntLawan').value,p_no_nota:no,p_jatuh_tempo:jt,p_nominal:tot,p_rincian:rinci.map(r=>({nama:r.nama,qty:r.qty,harga:r.harga})),p_catatan:$('#ntKet').value.trim()||null,p_sumber:NT.sumber});
+    $('#ovNota').classList.remove('on');toast('Nota '+no+' '+rp(tot)+' tersimpan');if(NT.selesai)NT.selesai(NT.jid);await muatSaldo();if(TGL===today())muatHari(TGL).then(renderAll).catch(()=>{})}
+  catch(e){err(pesan(e))}b.disabled=false};
+function bukaNotaDet(id){const n=(C().nota||[]).find(x=>x.id===id);if(!n)return;const hut=n.jenis==='hutang',r=n.rincian||[],c=n.cicilan||[];
+  $('#ndJudul').textContent='Nota '+n.no_nota;
+  $('#ndIsi').innerHTML=`<div class="hint">${esc(n.pihak)} ${notaTag(n.status)}</div><div class="card" style="margin-top:8px"><table class="tbl">
+    <tr><td>Tanggal</td><td class="n">${esc(tglPanjang(n.tanggal))}</td></tr><tr><td>Jatuh tempo</td><td class="n">${n.jatuh_tempo?esc(tglPanjang(n.jatuh_tempo)):'—'}</td></tr>
+    <tr><td>Total nota</td><td class="n">${rp(n.nominal)}</td></tr><tr><td>Sudah dibayar</td><td class="n">${rp(n.terbayar)}</td></tr><tr class="tot"><td>Sisa</td><td class="n">${rp(n.sisa)}</td></tr></table>
+    ${n.catatan?`<div class="hint" style="margin-top:6px">${esc(n.catatan)}</div>`:''}</div>`
+    +(r.length?`<div class="sec"><span>Rincian barang</span><span>${r.length} baris</span></div><div class="card"><table class="tbl">`+r.map(x=>`<tr><td>${esc(x.nama)}<div class="hint" style="margin:0">${esc(String(x.qty))} × ${rp(x.harga)}</div></td><td class="n">${rp(Math.round(x.qty*x.harga))}</td></tr>`).join('')+'</table></div>':'')
+    +`<div class="sec"><span>Cicilan</span><span>${c.length}×</span></div>`+(c.length?'<div class="card"><table class="tbl">'+c.map(x=>`<tr><td>${esc(tglPanjang(x.tanggal))}<div class="hint" style="margin:0">No. ${x.no}</div></td><td class="n">${rp(x.jumlah)}</td></tr>`).join('')+'</table></div>':'<div class="empty">Belum ada pembayaran</div>');
+  $('#ndActs').innerHTML=(bisaCatat()&&Number(n.sisa)>0?`<button class="btn pri" data-nd="bayar">${hut?'Bayar nota ini':'Terima bayar'}</button>`:'')+`<button class="btn wa" data-nd="wa">${hut?'Kirim rincian WA':'Tagih lewat WA'}</button>`;
+  $$('#ndActs [data-nd]').forEach(b=>b.onclick=()=>{if(b.dataset.nd==='bayar'){$('#ovNotaDet').classList.remove('on');bukaBayarNota(n.akun,n.id)}else waBuka(notaTeks([n],n.pihak))});
+  openOv('#ovNotaDet')}
+const waBuka=t=>window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
+function notaTeks(ns,pihak){const piu=ns[0]&&ns[0].jenis==='piutang',nm=pihak.replace(/^(Hutang|Piutang) /,'');
+  const L=[piu?`Assalamu'alaikum ${nm}, berikut tagihan dari Albarokah Wangi:`:`*Rincian nota ${nm}*`,''];
+  ns.forEach(n=>{L.push(`*Nota ${n.no_nota}* · ${tglPendek(n.tanggal)}${n.jatuh_tempo?' · jatuh tempo '+tglPendek(n.jatuh_tempo):''}`);
+    (n.rincian||[]).forEach(r=>L.push(`  ${r.nama} ${r.qty} × ${rp(r.harga)} = ${rp(Math.round(r.qty*r.harga))}`));
+    L.push(`  Total ${rp(n.nominal)}${Number(n.terbayar)?' · dibayar '+rp(n.terbayar):''} · *sisa ${rp(n.sisa)}*`)});
+  L.push('','*Total sisa: '+rp(ns.reduce((a,n)=>a+Number(n.sisa),0))+'*');if(piu)L.push('Terima kasih 🙏');L.push('— Albarokah Wangi');return L.join('\n')}
+function tagihWa(kode){const ns=notaBuka(kode);if(!ns.length)return toast('Tidak ada nota yang belum lunas');waBuka(notaTeks(ns,namaAkun(kode)))}
+let BN=null;
+function bukaBayarNota(kode,notaId){if(!online())return toast('Bayar nota butuh internet');if(hariIniTutup())return toast('Hari ini sudah ditutup. Pembayaran bisa dicatat besok pagi.');
+  const ns=notaBuka(kode).sort((a,b)=>(a.jatuh_tempo||a.tanggal)<(b.jatuh_tempo||b.tanggal)?-1:1);
+  if(!ns.length)return toast('Tidak ada nota yang belum lunas. Kalau bayar hutang/piutang lama tanpa nota, pakai "Catat lainnya".');
+  const a=akun(kode),hut=a.golongan==='hutang';BN={kode,id:uuid(),ns};
+  $('#bnJudul').textContent=(hut?'Bayar ':'Terima bayar · ')+a.nama.replace(/^(Hutang|Piutang) /,'');$('#bnTgl').textContent='Dicatat hari ini, '+tglPanjang(today())+'.';
+  $('#bnKasLbl').textContent=hut?'Dibayar dari':'Uang masuk ke';
+  $('#bnKas').innerHTML=(C().akun||[]).filter(x=>x.golongan==='kas'&&x.aktif).map(x=>`<option value="${esc(x.kode)}">${esc(x.nama)}</option>`).join('');$('#bnKas').value=KAS_TUNAI;
+  $('#bnList').innerHTML=ns.map(n=>`<div class="bnRow"><div><b>${esc(n.no_nota)}</b>${notaTag(n.status)}<div class="hint" style="margin:0">sisa ${rp(n.sisa)}${n.jatuh_tempo?' · jt '+esc(tglPendek(n.jatuh_tempo)):''}</div></div><input class="f" data-bn="${esc(n.id)}" data-max="${Number(n.sisa)}" inputmode="numeric" placeholder="0"></div>`).join('');
+  $$('#bnList [data-bn]').forEach(i=>i.addEventListener('input',e=>{liveRp(e.target);$('#bnTot').value=ribuan(String($$('#bnList [data-bn]').reduce((s,x)=>s+nilaiRp(x),0)))}));
+  const pilih=notaId&&ns.find(n=>n.id===notaId);$('#bnTot').value=pilih?ribuan(String(pilih.sisa)):'';bnBagi(pilih?notaId:null);$('#bnKet').value='';$('#bnErr').hidden=true;openOv('#ovBayarNota')}
+function bnBagi(hanya){let sisa=nilaiRp($('#bnTot'));$$('#bnList [data-bn]').forEach(i=>{const mx=Number(i.dataset.max),v=hanya?(i.dataset.bn===hanya?Math.min(sisa,mx):0):Math.min(sisa,mx);sisa-=v;i.value=v?ribuan(String(v)):''})}
+$('#bnTot').addEventListener('input',e=>{liveRp(e.target);bnBagi()});
+$('#bnSave').onclick=async()=>{const err=t=>{$('#bnErr').textContent=t;$('#bnErr').hidden=false};$('#bnErr').hidden=true;
+  if(!online())return err('Butuh internet');if(hariIniTutup())return err('Hari ini sudah ditutup');
+  const al=$$('#bnList [data-bn]').map(i=>({nota:i.dataset.bn,jumlah:nilaiRp(i),max:Number(i.dataset.max)})).filter(x=>x.jumlah>0);
+  if(!al.length)return err('Isi jumlah yang dibayar');const lebih=al.find(x=>x.jumlah>x.max);if(lebih)return err('Ada nota yang dibayar melebihi sisanya');
+  const tot=al.reduce((a,x)=>a+x.jumlah,0),b=$('#bnSave');b.disabled=true;
+  try{await rpc('bayar_nota',{p_jurnal_id:BN.id,p_tanggal:today(),p_sesi:sesiDefault(),p_kas:$('#bnKas').value,p_alokasi:al.map(x=>({nota:x.nota,jumlah:x.jumlah})),p_keterangan:$('#bnKet').value.trim()||null});
+    $('#ovBayarNota').classList.remove('on');toast('Pembayaran '+rp(tot)+' tersimpan');await muatSaldo();if(TGL===today())muatHari(TGL).then(renderAll).catch(()=>{});
+    if($('#ovRiw').classList.contains('on')&&RW)bukaRiwayat(RW.kode)}
+  catch(e){err(pesan(e))}b.disabled=false};
 // ───── Orang bon baru & pisah bon (tiap orang bon sendiri, tidak dicampur) ─────
 const bonAkun=()=>(C().akun||[]).filter(a=>a.aktif&&a.golongan==='bon');
 const bonNama=nm=>bonAkun().find(a=>a.nama.toLowerCase()==='bon '+nm.toLowerCase());
@@ -1183,8 +1321,13 @@ function rwData(){if(!RW)return null;const a=akun(RW.kode)||{},K=a.saldo_normal=
   return{a,K,b,rows,awal,akhir:rows.length?rows[rows.length-1].sal:awal,tambah:rows.reduce((s,r)=>s+r.naik,0),kurang:rows.reduce((s,r)=>s+r.turun,0)}}
 function rwRender(){const D=rwData();if(!D)return;const bon=D.a.golongan==='bon',kata=bon?['Bon','Bayar']:D.K?['Hutang bertambah','Dibayar']:['Piutang bertambah','Dibayar'];
   const head=`<div class="card"><table class="tbl">${D.b?`<tr><td>Sisa awal ${esc(blnNama(D.b))}</td><td class="n">${rp(D.awal)}</td></tr>`:''}<tr><td>${kata[0]}</td><td class="n">${rp(D.tambah)}</td></tr><tr><td>${kata[1]}</td><td class="n">${rp(D.kurang)}</td></tr><tr class="tot"><td>Sisa${D.b?' akhir '+esc(blnNama(D.b)):''}</td><td class="n">${rp(D.akhir)}</td></tr></table></div>`;
-  $('#rwIsi').innerHTML=head+(D.rows.length?'<div class="list">'+D.rows.slice().reverse().map(r=>`<div class="it"><div class="m"><div class="n">${esc(r.keterangan||r.jenis_nama)}</div><div class="d">${esc(tglPanjang(r.tanggal))} · ${esc(r.jenis_nama)} · No. ${r.no}</div></div>
+  const ns=['hutang','piutang'].includes(D.a.golongan)?(C().nota||[]).filter(n=>n.akun===RW.kode):[],nb=ns.filter(n=>n.status!=='lunas'),sisaN=nb.reduce((x,n)=>x+Number(n.sisa),0),lain=saldoAk(RW.kode)-sisaN;
+  const notaH=ns.length?`<div class="sec"><span>Nota belum lunas</span><span>${rp(sisaN)}</span></div>`+(nb.length?'<div class="list">'+nb.map(notaItem).join('')+'</div>':'<div class="empty">Semua nota lunas</div>')
+    +(lain?`<div class="hint" style="margin-top:6px">${rp(Math.abs(lain))} ${lain>0?'tidak tercatat per nota (hutang/piutang lama atau catatan tanpa nota)':'dibayar tanpa nota'}.</div>`:'')
+    +(ns.length>nb.length?`<div class="hint">${ns.length-nb.length} nota sudah lunas.</div>`:'')+'<div class="sec"><span>Riwayat</span><span></span></div>':'';
+  $('#rwIsi').innerHTML=notaH+head+(D.rows.length?'<div class="list">'+D.rows.slice().reverse().map(r=>`<div class="it"><div class="m"><div class="n">${esc(r.keterangan||r.jenis_nama)}</div><div class="d">${esc(tglPanjang(r.tanggal))} · ${esc(r.jenis_nama)} · No. ${r.no}</div></div>
       <div class="a ${r.naik?'bad':'ok'}">${r.naik?'+'+rp(r.naik):'−'+rp(r.turun)}<div class="sal">sisa ${rp(r.sal)}</div></div></div>`).join('')+'</div>':'<div class="empty">Tidak ada catatan'+(D.b?' di bulan ini':'')+'</div>');
+  $$('#rwIsi [data-nota]').forEach(b=>b.onclick=()=>bukaNotaDet(b.dataset.nota));
   $('#rwKirim').hidden=!RW.rs.length}
 $('#rwBln').onchange=rwRender;
 function rwTeks(){const D=rwData(),L=[`*Rincian ${RW.nama}*`,D.b?'Bulan '+blnNama(D.b):'Semua catatan','' ];
@@ -1201,9 +1344,10 @@ async function bukaRiwayat(kode){const a=akun(kode);$('#rwTitle').textContent=a.
   const isBon=a.golongan==='bon',M=TG[a.golongan];
   $('#rwKirim').hidden=true;$('#rwBln').hidden=true;RW=null;
   $('#rwActs').innerHTML=!bisaCatat()?'':isBon?`<button class="btn" data-p="bon_keluar">Bon keluar</button><button class="btn pri" data-p="bon_bayar">Bayar bon</button><button class="btn kecil" data-p="pisah" style="grid-column:1/3">Pisah sebagian bon ini ke orang lain</button>`
-    :M?`<button class="btn" data-p="${M.jenisTempo}" data-s="${M.sisiTempo}">${M.tempo}</button><button class="btn pri" data-p="${M.bayar}" data-s="${M.sisiBayar}">${M.lblBayar}</button>`:'';
-  $$('#rwActs [data-p]').forEach(b=>b.onclick=()=>{$('#ovRiw').classList.remove('on');goTab('hari');
-    const p=b.dataset.p;if(p==='pisah'){goTab('bon');return bukaPisah(kode)}if(p==='bon_keluar')return bukaKeluar({bon:kode});
+    :M?`<button class="btn" data-p="nota">+ Nota</button><button class="btn pri" data-p="bayarnota">${M.lblBayar}</button>${a.golongan==='piutang'?'<button class="btn wa kecil" data-p="tagih" style="grid-column:1/3">Tagih lewat WA</button>':''}`:'';
+  $$('#rwActs [data-p]').forEach(b=>b.onclick=()=>{if(b.dataset.p==='tagih')return tagihWa(kode);$('#ovRiw').classList.remove('on');goTab('hari');
+    const p=b.dataset.p;if(p==='nota'){goTab('bon');return bukaNota(a.golongan,kode)}if(p==='bayarnota'){goTab('bon');return bukaBayarNota(kode)}if(p==='tagih'){goTab('bon');return tagihWa(kode)}
+    if(p==='pisah'){goTab('bon');return bukaPisah(kode)}if(p==='bon_keluar')return bukaKeluar({bon:kode});
     bukaCatat({jenis:p,[b.dataset.s||'kredit']:kode})});
   openOv('#ovRiw');
   try{const rs=await semuaBaris('v_buku_harian?select=tanggal,no,jenis_nama,keterangan,debit,kredit&akun=eq.'+encodeURIComponent(kode)+'&order=tanggal.asc,no.asc');
