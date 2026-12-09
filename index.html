@@ -367,15 +367,6 @@ nav .navplus svg{width:26px;height:26px}
         <div class="tip">Perubahan dikirim otomatis. Kalau offline, disimpan dulu lalu dikirim begitu ada sinyal.</div>
       </div>
     </div>
-    <div class="sec">Sambung ke KO AI</div>
-    <div class="dcard" id="abCard">
-      <div class="tip" style="margin-top:0">Kirim ringkasan hutang supplier & invoice ke KO AI, biar tim AI bisa jawab "hutang ke supplier berapa?". Yang dikirim cuma nama, nomor nota, tanggal, jatuh tempo & jumlah. Nomor WA dan rincian barang <b>tidak</b> dikirim.</div>
-      <label>Alamat API</label><input class="f" id="abUrl" placeholder="https://ab-ai-worker.xxx.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <label>Token aplikasi</label><input class="f" id="abTok" type="password" placeholder="token khusus aplikasi (bukan token admin)" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <div class="kv"><span>Status</span><b id="abStat">Belum disambung</b></div>
-      <div class="btns"><button class="btn" id="abSave">Simpan & kirim</button><button class="btn d" id="abOff">Putuskan</button></div>
-      <div class="tip">Setelah disambung, perubahan dikirim otomatis beberapa detik setelah disimpan.</div>
-    </div>
     <div class="sec">Kunci apk</div>
     <div class="dcard">
       <div class="kv"><span>Status</span><b id="lkStat"></b></div>
@@ -531,9 +522,6 @@ nav .navplus svg{width:26px;height:26px}
     <div class="tip" style="margin-top:0">Bisa <b>foto, screenshot, PDF, Excel, atau CSV</b> berisi tanggal · no invoice · nominal. <b>1 foto = 1 nota</b> (nggak dipecah). Excel/CSV rekap: tiap baris jadi 1 catatan. Lo bakal ngecek dulu sebelum disimpan.<br><br>Paling akurat: PDF dari sistem & file Excel (dibaca langsung, tanpa tebak). Foto: lurus, terang, nggak blur.</div>
     <button class="btn" id="scanChoose">Pilih file (foto / PDF / Excel)</button>
     <input type="file" id="scanFile" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple hidden>
-    <button class="btn o" id="scanAI" style="margin-top:8px">🤖 Foto nota, baca pakai AI</button>
-    <input type="file" id="scanFileAI" accept="image/*" hidden>
-    <div class="tip" id="scanAITip">Pakai AI di KO AI: lebih jago baca nota kusut / tulisan tangan / struk pudar. Butuh internet, ±15 detik per foto.</div>
   </div>
   <div id="scanBusy" hidden>
     <img id="scanImg" style="width:100%;border-radius:10px;border:1px solid var(--line);max-height:180px;object-fit:contain;background:#fff">
@@ -557,7 +545,6 @@ nav .navplus svg{width:26px;height:26px}
     <button class="add" id="sAdd">+ Tambah baris manual</button>
     <button class="btn" id="sSave">Simpan</button>
     <button class="btn o" id="sAgain">Scan foto lain</button>
-    <div class="btns" id="sAIBox" hidden><button class="btn o" id="sAIRe">🤖 Baca ulang pakai AI</button><button class="btn o" id="sAIRot">↻ Putar foto & baca ulang</button></div>
   </div>
 </div></div>
 
@@ -606,7 +593,7 @@ nav .navplus svg{width:26px;height:26px}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VER='5.9 (balikin lunas yang dibatalin)';
+const APP_VER='6.0 (mandiri, tanpa KO AI & WA)';
 /* ===== Storage ===== */
 const KEY='abw_tagihan_v1';
 const DEF={items:[],drafts:[],seq:{},dismiss:{},cfg:{nama:'Albarokah Wangi',alamat:'',wa:'',bayar:'',hari:3,jtDef:'1m',logo:'',ttd:'',syarat:''}};
@@ -667,7 +654,7 @@ function seedLog(){if(S.logSeeded)return;const L=[];
 function mergeLog(remote){if(!Array.isArray(remote))return false;const have=new Set((S.log||[]).map(l=>l.k));let add=0;remote.forEach(l=>{if(l&&l.k&&!have.has(l.k)){S.log.push(l);add++}});
   if(add){S.log.sort((a,b)=>b.t-a.t);S.log=S.log.slice(0,800)}const rk=new Set(remote.map(l=>l&&l.k));return(S.log||[]).some(l=>!rk.has(l.k))}
 function saveRaw(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('⚠️ GAGAL MENYIMPAN — ekspor backup sekarang!');return false}}
-function save(){trackChanges();const r=saveRaw();if(typeof scheduleSync==='function')scheduleSync();if(typeof abSchedule==='function')abSchedule();return r}
+function save(){trackChanges();const r=saveRaw();if(typeof scheduleSync==='function')scheduleSync();return r}
 let persistAsked=false;function askPersist(){if(persistAsked)return;persistAsked=true;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}}
 
 /* ===== Utils ===== */
@@ -1489,7 +1476,7 @@ function fileKind(f){const n=(f.name||'').toLowerCase();if(f.type==='application
 function loadTess(){return new Promise((ok,no)=>{if(window.Tesseract)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>no(new Error('net'));document.head.appendChild(s)})}
 let SC={rows:[],total:0,judul:'',tipe:'hutang',kat:'bisnis',hari:30};
 function scanReset(){$('#scanPick').hidden=false;$('#scanBusy').hidden=true;$('#scanRes').hidden=true}
-function openScan(){scanReset();if(typeof aiTipUI==='function')aiTipUI();open('#ovScan')}
+function openScan(){scanReset();open('#ovScan')}
 $('#scanHdr').onclick=openScan;
 $('#scanForm').onclick=()=>{$('#ovForm').classList.remove('on');openScan()};
 $('#scanChoose').onclick=()=>$('#scanFile').click();
@@ -1497,9 +1484,6 @@ $('#sAgain').onclick=()=>{scanReset();$('#scanFile').click()};
 let scanCur={i:0,n:1};
 $('#scanFile').onchange=async e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
-  AIS.file=files.length===1&&fileKind(files[0])==='img'?files[0]:null;AIS.rot=0;
-  // 1 foto + KO AI nyambung → langsung AI (lebih akurat, selalu 1 nota per foto).
-  if(AIS.file&&abReady()&&navigator.onLine)return aiScan();
   $('#scanPick').hidden=true;$('#scanBusy').hidden=false;$('#scanRes').hidden=true;
   const bar=$('#scanBar'),msg=$('#scanMsg'),N=files.length;scanCur.n=N;bar.style.width='3%';
   const all={rows:[],totals:[],judul:'',gagal:[]};let netErr=false;
@@ -1537,7 +1521,6 @@ $('#scanFile').onchange=async e=>{
     bar.style.width=(5+(k+1)/N*95)+'%';
   }
   if(!all.rows.length){
-    if(AIS.file&&abReady()&&navigator.onLine){toast('Pembaca biasa gagal — dicoba pakai AI…');return aiScan()}
     toast(netErr?'Butuh internet buat baca file pertama kali':'Nggak nemu baris invoice di file itu');scanReset();return}
   showScanRes(all);
 };
@@ -1552,7 +1535,7 @@ function showScanRes(r){
   $('#dlPihak2').innerHTML=[...new Set(S.items.map(i=>i.pihak))].map(n=>`<option value="${esc(n)}">`).join('');
   $('#sJudul').innerHTML=r.judul?`<span style="font-size:12px;color:var(--mute)">Judul di foto:</span> <button class="chip" id="sUseJ">${esc(r.judul.slice(0,40))}</button>`:'';
   const u=$('#sUseJ');if(u)u.onclick=()=>{$('#sPihak').value=r.judul};
-  $('#scanBusy').hidden=true;$('#scanRes').hidden=false;$('#sAIBox').hidden=!(AIS.file&&abReady());syncScanLabels();drawRows();jtModeUI();
+  $('#scanBusy').hidden=true;$('#scanRes').hidden=false;syncScanLabels();drawRows();jtModeUI();
 }
 function syncScanLabels(){$('#sPihakL').textContent=SC.tipe==='hutang'?(SC.kat==='pribadi'?'Hutang ke siapa':'Nama supplier (dari siapa tagihan ini)'):'Nama pelanggan'}
 segBind('sTipe','v',v=>{SC.tipe=v;syncScanLabels()});segBind('sKat','v',v=>{SC.kat=v;syncScanLabels()});
@@ -1692,9 +1675,9 @@ async function syncNow(){
       await syApi('/rest/v1/tagihan_items?on_conflict=user_id,id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(part)});
       part.forEach(r=>{SY.pushed[r.id]=r.upd})}
     Object.keys(S.tomb||{}).forEach(id=>{if((SY.pushed[id]||0)>=S.tomb[id])delete S.tomb[id]});
-    saveRaw();SY.lastSync=Date.now();sySave();setSync('ok');abSyncDone=true;if(typeof abSchedule==='function')abSchedule();
+    saveRaw();SY.lastSync=Date.now();sySave();setSync('ok');
   }catch(e){sySave();if(/sesi habis|refresh/i.test(niceErr(e))&&e.status===400){SY.refresh='';sySave()}setSync('err',niceErr(e))}
-  finally{syncing=false;if(!abSyncDone){abSyncDone=true;if(typeof abSchedule==='function')abSchedule()}if(syncAgain){syncAgain=false;scheduleSync()}}
+  finally{syncing=false;if(syncAgain){syncAgain=false;scheduleSync()}}
 }
 $('#syConnect').onclick=async()=>{
   let url=$('#syUrl').value.trim().replace(/\/+$/,'').replace(/\/rest\/v1$/,'');const key=$('#syKey').value.trim(),email=$('#syEmail').value.trim(),pass=$('#syPass').value;
@@ -1714,124 +1697,10 @@ window.addEventListener('online',()=>syncNow());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
 setInterval(()=>{if(!document.hidden)syncNow()},30000);
 
-/* ===== Baca nota pakai AI (KO AI) ===== */
-const AIS={file:null,rot:0};
-const abReady=()=>!!(typeof AB!=='undefined'&&AB.url&&AB.tok);
-function aiImage(file,rot){return new Promise((ok,no)=>{const url=URL.createObjectURL(file),i=new Image();
-  i.onload=()=>{let w=i.naturalWidth,h=i.naturalHeight;const sc=Math.min(1,2000/Math.max(w,h)); /* 2000px: angka kecil di faktur A4 tetap kebaca AI */w=Math.round(w*sc);h=Math.round(h*sc);
-    const c=document.createElement('canvas'),q=rot%180!==0;c.width=q?h:w;c.height=q?w:h;const x=c.getContext('2d');
-    x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.translate(c.width/2,c.height/2);x.rotate(rot*Math.PI/180);x.drawImage(i,-w/2,-h/2,w,h);
-    URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',0.85))};
-  i.onerror=()=>{URL.revokeObjectURL(url);no(new Error('Foto nggak bisa dibuka'))};i.src=url})}
-async function aiCall(rot){
-  const image=await aiImage(AIS.file,rot);$('#scanImg').src=image;
-  const r=await fetch(AB.url+'/api/ocr/nota',{method:'POST',headers:{authorization:'Bearer '+AB.tok,'content-type':'application/json'},body:JSON.stringify({image})});
-  let j={};try{j=await r.json()}catch(e){}
-  if(!r.ok){const er=new Error(r.status===401?'Token KO AI salah (cek di Atur)':(j.error||('HTTP '+r.status)));er.fatal=r.status===401||r.status===429;throw er}
-  j.rot=rot;return j;
-}
-const aiSkor=j=>(j.total?0:100)+(j.cocok?0:10)+(j.peringatan||[]).length;
-// auto=true: kalau hasil belum cocok, otomatis coba foto diputar 90° lalu 270°, ambil yang terbaik.
-async function aiScan(auto=true){
-  if(!AIS.file)return;
-  if(!abReady())return toast('Sambungkan dulu ke KO AI di menu Atur');
-  if(!navigator.onLine)return toast('Baca pakai AI butuh internet');
-  $('#scanPick').hidden=true;$('#scanRes').hidden=true;$('#scanBusy').hidden=false;$('#scanImg').hidden=false;$('#scanBar').style.width='10%';
-  const msg=$('#scanMsg');let label='AI lagi baca nota…',t0=Date.now();
-  const tick=setInterval(()=>{const d=Math.round((Date.now()-t0)/1000);msg.textContent=`${label} ${d} detik`;$('#scanBar').style.width=Math.min(95,10+d*1.5)+'%'},1000);
-  const urut=auto?[AIS.rot,(AIS.rot+90)%360,(AIS.rot+270)%360]:[AIS.rot];
-  let best=null,lastErr=null;
-  try{
-    for(let k=0;k<urut.length;k++){
-      $('#scanCount').textContent='🤖 Dibaca AI'+(urut[k]?` · foto diputar ${urut[k]}°`:'')+(k?` (percobaan ${k+1}/3)`:'');
-      if(k)label='Hasil belum cocok, coba putar foto…';
-      try{const j=await aiCall(urut[k]);if(!best||aiSkor(j)<aiSkor(best))best=j;if(j.cocok&&j.total)break}
-      catch(e){lastErr=e;if(e.fatal)break}
-    }
-    if(!best||!best.total)throw lastErr||new Error('Total nggak kebaca. '+((best&&best.catatan)||'Coba foto ulang lebih dekat & terang.'));
-    AIS.rot=best.rot;const j=best;$('#scanCount').textContent='🤖 Dibaca AI'+(j.rot?` · foto diputar ${j.rot}°`:'');
-    const rinc=(j.baris||[]).map(b=>`${b.nama}${b.qty!=null?` ${fmt(b.qty)}${b.satuan?' '+b.satuan:''}`:''}${b.subtotal!=null?' = '+fmt(b.subtotal):''}`).join(', ');
-    const kecil=(j.cek_rincian||[]).length?` · ℹ️ ${(j.cek_rincian||[]).length} baris rincian barang mungkin salah baca jumlahnya (total aman)`:'';
-    const sup=j.supplier_kosong?' · Nama supplier nggak tertulis di nota, isi sendiri':'';
-    const kurs=j.kurs?` · 💱 Faktur dolar × kurs ${fmt(j.kurs)}`:'';
-    // Koreksi otomatis dari server (angka 1 digit salah baca, nama supplier disamakan) — DITUNJUKKAN, bukan diam-diam.
-    const kor=(j.koreksi||[]).length?' · 🔧 Dibetulkan otomatis: '+(j.koreksi||[]).map(esc).join(' · '):'';
-    // JUJUR: "cocok" cuma artinya 2 AI sepakat & hitungannya nyambung — AI tetap bisa salah baca. Agil wajib lihat total di nota.
-    const msgChk=j.cocok?`🤖 2 AI sepakat total ${rp(j.total)} (${(j.baris||[]).length} barang)${kurs}. AI tetap bisa salah — samain dulu sama angka TOTAL di nota${kor}${kecil}${sup}`
-      :'🤖 ⚠️ HASIL AI BELUM BISA DIPERCAYA — cek SEMUA isian (no. nota, tanggal, jatuh tempo, total) sama nota aslinya: '+(j.peringatan||[]).slice(0,4).join(' · ')+kurs+kor+sup;
-    showScanRes({rows:[{tgl:j.tanggal||today(),no:j.no_nota||'',nominal:j.total,ket:'',on:true,foto:1,single:true,jt:j.jatuh_tempo||'',paid:j.sudah_dibayar||0,pihak:j.supplier||'',rincian:rinc}],
-      totals:[{foto:1,nama:AIS.file.name,total:j.total,single:true,ai:true,no:j.no_nota||'',check:{ok:!!j.cocok,msg:msgChk+(j.catatan?' · Catatan AI: '+esc(j.catatan):'')}}],judul:'',gagal:[]});
-    if(!j.supplier)$('#sPihak').value='';
-  }catch(e){
-    toast('AI gagal: '+(e.message==='Failed to fetch'?'nggak bisa nyambung ke KO AI':e.message));
-    $('#scanBusy').hidden=true;$('#scanRes').hidden=false;
-    SC={rows:[],totals:[{foto:1,nama:AIS.file.name,total:0}],gagal:[1],judul:'',tipe:'hutang',kat:'bisnis',hari:30,jtMode:'up'};drawRows();$('#sAIBox').hidden=false;
-  }finally{clearInterval(tick)}
-}
-$('#scanAI').onclick=()=>{if(!abReady())return toast('Sambungkan dulu ke KO AI di menu Atur');$('#scanFileAI').click()};
-$('#scanFileAI').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;AIS.file=f;AIS.rot=0;aiScan()};
-$('#sAIRe').onclick=()=>aiScan(false);
-$('#sAIRot').onclick=()=>{AIS.rot=(AIS.rot+90)%360;aiScan(false)};
-function aiTipUI(){const ok=abReady();$('#scanAI').disabled=false;$('#scanAITip').innerHTML=ok?'Pakai AI di KO AI: lebih jago baca nota kusut / tulisan tangan / struk pudar. Butuh internet, ±15 detik per foto (sampai ±1 menit kalau fotonya nyamping — dicoba putar otomatis).':'Biar bisa baca pakai AI, sambungkan dulu di <b>Atur → Sambung ke KO AI</b>.'}
-
-/* ===== Sambung ke KO AI (kirim saja, tidak membaca) ===== */
-const ABK=KEY+'_abai';let AB=(()=>{try{return JSON.parse(localStorage.getItem(ABK)||'{}')}catch(e){return{}}})();
-const abSave_=()=>{try{localStorage.setItem(ABK,JSON.stringify(AB))}catch(e){}};
-const abPayload=()=>S.items.map(i=>({id:i.id,tipe:i.tipe,kat:i.kat,pihak:i.pihak,no_nota:i.noInv||'',kategori:i.kategori||'',tgl:i.tgl,jt:i.jt||'',total:Math.round(total(i)),dibayar:Math.round(dibayar(i))}));
-const abHash=t=>{let h=0;for(let k=0;k<t.length;k++)h=(h*31+t.charCodeAt(k))|0;return String(h)};
-function abStat(){const el=$('#abStat');if(!el)return;el.textContent=!AB.url?'Belum disambung':AB.err?('⚠️ '+AB.err):AB.at?('✓ Terkirim '+new Date(AB.at).toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})):'Menunggu kirim'}
-let abT=null,abBusy=false;
-function abSchedule(){if(!AB.url||!AB.tok)return;clearTimeout(abT);abT=setTimeout(()=>abSend(false),4000)}
-var abSyncDone=false;
-async function abSend(force,paksa){
-  if(!AB.url||!AB.tok||abBusy||!navigator.onLine)return;
-  // Tunggu sinkron Supabase selesai dulu (biar nggak ngirim data yang belum lengkap)
-  if(!force&&typeof SY!=='undefined'&&SY.refresh&&!abSyncDone)return;
-  const items=abPayload();
-  if(!force&&!items.length)return; // data kosong nggak pernah dikirim otomatis
-  const body=JSON.stringify({items,sumber:'AB Wangi Tagihan',paksa:!!paksa}),h=abHash(body);
-  if(!force&&h===AB.hash)return;
-  abBusy=true;
-  try{const r=await fetch(AB.url+'/api/tagihan/sync',{method:'POST',headers:{authorization:'Bearer '+AB.tok,'content-type':'application/json'},body});
-    let j={};try{j=await r.json()}catch(e){}
-    if(r.status===409&&force&&!paksa){abBusy=false;if(confirm((j.error||'Data di KO AI lebih banyak.')+'\n\nYakin data di perangkat INI yang paling benar dan mau menimpa?'))return abSend(true,true);AB.err='Tidak dikirim: data perangkat ini lebih sedikit';abSave_();abStat();return}
-    if(r.status===409){AB.err='Tidak dikirim: data perangkat ini kurang lengkap dari yang di KO AI';abSave_();abStat();return}
-    if(!r.ok)throw new Error(r.status===401?'Token salah':r.status===403?'Token ini tidak diizinkan':(j.error||('HTTP '+r.status)));
-    AB.hash=h;AB.at=Date.now();AB.err='';abSave_();abStat();if(force)toast('Terkirim ke KO AI ✓ ('+j.diterima+' tagihan)')}
-  catch(e){AB.err=e.message==='Failed to fetch'?'Nggak bisa nyambung (cek alamat)':e.message;abSave_();abStat();if(force)toast('Gagal kirim: '+AB.err)}
-  finally{abBusy=false}
-}
-$('#abUrl').value=AB.url||'https://ab-ai-worker.agil021subang.workers.dev';abStat();
-$('#abSave').onclick=()=>{const url=$('#abUrl').value.trim().replace(/\/+$/,''),tok=$('#abTok').value.trim();
-  if(!/^https:\/\/[^/]+$/.test(url))return toast('Alamat harus diawali https:// tanpa / di belakang');
-  if(tok.length<24&&!AB.tok)return toast('Token minimal 24 karakter');
-  AB.url=url;if(tok)AB.tok=tok;AB.hash='';AB.err='';abSave_();$('#abTok').value='';abStat();abSend(true)};
-$('#abOff').onclick=()=>{AB={};abSave_();$('#abTok').value='';abStat();toast('Sambungan ke KO AI diputus')};
-window.addEventListener('online',()=>abSend(false));
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)abSend(false)});
-// 📥 Tagihan dari WhatsApp: foto nota dikirim ke WA KO AI → Agil centang "Belum lunas" di KO AI → ditarik ke sini.
-// id tetap ("wa-…") jadi nggak bakal dobel walau ditarik dari 2 HP; yang udah dihapus di sini nggak dimunculin lagi.
-let abTarikBusy=false;
-async function abTarik(){
-  if(!AB.url||!AB.tok||abTarikBusy||!navigator.onLine)return;
-  if(typeof SY!=='undefined'&&SY.refresh&&!abSyncDone)return;
-  abTarikBusy=true;
-  try{
-    const h={authorization:'Bearer '+AB.tok,'content-type':'application/json'};
-    const r=await fetch(AB.url+'/api/tagihan/masuk',{method:'POST',headers:h,body:'{}'});if(!r.ok)return;
-    const j=await r.json(),list=Array.isArray(j.items)?j.items:[];if(!list.length)return;
-    let n=0;const ids=[];
-    list.forEach((x,k)=>{ids.push(x.id);if(S.items.some(i=>i.id===x.id)||(S.tomb&&S.tomb[x.id]))return;
-      const tgl=/^\d{4}-\d{2}-\d{2}$/.test(x.tanggal)?x.tanggal:today(),tipe=x.jenis==='piutang'?'piutang':'hutang';
-      S.items.push(normItem({id:x.id,dibuat:Date.now()+k,tipe,kat:'bisnis',pihak:canonName(x.pihak||'?'),wa:'',tgl,jt:/^\d{4}-\d{2}-\d{2}$/.test(x.jatuh_tempo)?x.jatuh_tempo:defJt(tgl),
-        mode:'nominal',baris:[{nama:'',qty:1,harga:0}],nominal:r2(Number(x.jumlah)||0),noInv:x.no_nota||(tipe==='piutang'?nextInv():''),catatan:(x.keterangan||'')+' (dari WhatsApp)',kategori:'',rincianTxt:'',bayar:[]}));n++});
-    if(n){save();render();toast('📥 '+n+' tagihan baru dari WhatsApp')}
-    await fetch(AB.url+'/api/tagihan/masuk/terima',{method:'POST',headers:h,body:JSON.stringify({ids})});
-  }catch(e){}finally{abTarikBusy=false}
-}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(abTarik,2500)});
-setTimeout(abTarik,5000);setInterval(()=>{if(!document.hidden)abTarik()},120000);
-setTimeout(()=>abSend(false),3000);
+/* ===== KO AI: DIPUTUS (v6.0) =====
+   App Tagihan sekarang berdiri sendiri: tidak kirim data ke KO AI, tidak ambil nota dari WA,
+   tidak baca nota pakai AI KO AI. Nota WA & Tanya AI pindah ke Buku Kas (/kas/). */
+try{localStorage.removeItem(KEY+'_abai')}catch(e){}   // token KO AI lama di perangkat ini ikut dihapus
 
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
