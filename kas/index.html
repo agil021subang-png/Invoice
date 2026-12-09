@@ -584,7 +584,7 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
 
 <script>
 'use strict';
-const APP_VER='kas-2.1';
+const APP_VER='kas-2.2';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -817,8 +817,8 @@ function bukaCatat(pre){
   $$('#cPilih [data-k]').forEach(b=>b.onclick=()=>pilihJenis(b.dataset.k));
   $('#cTitle').textContent='Catat · '+tglPanjang(TGL);
   if(CPRE.jenis)pilihJenis(CPRE.jenis);else{CJ=null;$('#cPilih').hidden=false;$('#cForm').hidden=true}
-  openOv('#ovCatat')}
-function pilihJenis(k){CJ=jenis(k);const lb=LBL[k]||['Dari','Ke'];
+  delete $('#cSave').dataset.dobel;openOv('#ovCatat')}
+function pilihJenis(k){delete $('#cSave').dataset.dobel;CJ=jenis(k);const lb=LBL[k]||['Dari','Ke'];
   $('#cPilih').hidden=true;$('#cForm').hidden=false;$('#cErr').hidden=true;
   $('#cTgl').textContent=CJ.nama;
   $('#cLblK').textContent=lb[0];$('#cLblD').textContent=lb[1];
@@ -829,7 +829,7 @@ function pilihJenis(k){CJ=jenis(k);const lb=LBL[k]||['Dari','Ke'];
   setTimeout(()=>$('#cN').focus(),200)}
 $('#cBack').onclick=()=>{CJ=null;CPRE={};$('#cPilih').hidden=false;$('#cForm').hidden=true};
 $('#cN').addEventListener('input',e=>{liveRp(e.target);const n=nilaiRp(e.target);$('#cNTxt').textContent=n?rp(n):''});
-$('#cSave').onclick=()=>{
+$('#cSave').onclick=async()=>{
   const err=t=>{$('#cErr').textContent=t;$('#cErr').hidden=false};
   const kr=valAkun('cK'),db=valAkun('cD'),n=nilaiRp($('#cN')),ket=$('#cKet').value.trim(),sesi=segVal('cSesi');
   if(!kr)return err('Pilih '+$('#cLblK').textContent.toLowerCase());
@@ -839,11 +839,25 @@ $('#cSave').onclick=()=>{
   if(n>999999999999)return err('Nominal terlalu besar');
   if(ketKurang(CJ.kode,ket))return err(KET_WAJIB[CJ.kode]+' wajib diisi (minimal 3 huruf)');
   if(hariDitutup())return err('Tanggal ini sudah ditutup');
+  const sb=$('#cSave'),utama=(akun(db)||{}).golongan==='kas'?kr:db;
+  if(!sb.dataset.dobel){const d=await cariDobel(TGL,CJ.kode,utama,n);if(d){sb.dataset.dobel='1';return err(DOBEL_PESAN(d))}}delete sb.dataset.dobel;
   const id=uuid();ST.sesi=sesi;
   ST.antre.push({id,fn:'catat',tanggal:TGL,label:CJ.nama,t:Date.now(),
     args:{p_id:id,p_tanggal:TGL,p_sesi:sesi,p_jenis:CJ.kode,p_keterangan:ket||null,p_baris:[{akun:db,debit:n},{akun:kr,kredit:n}],p_koreksi_dari:null}});
   save();$('#ovCatat').classList.remove('on');toast(CJ.nama+' '+rp(n)+(online()?' — mengirim…':' — disimpan, dikirim saat online'));
   renderAll();kirim()};
+
+// ───── Penjaga dobel: catatan jenis + akun + nominal sama dalam ±3 hari ─────
+async function cariDobel(t,jenis,ak,n){const dari=addD(t,-3),sampai=addD(t,3),cocok=r=>r.jenis===jenis&&r.akun===ak&&(Number(r.debit)===n||Number(r.kredit)===n);
+  let rows=null;
+  if(online())try{rows=await get(`v_buku_harian?select=no,tanggal,jenis,keterangan,akun,debit,kredit&tanggal=gte.${dari}&tanggal=lte.${sampai}&jenis=eq.${encodeURIComponent(jenis)}&akun=eq.${encodeURIComponent(ak)}`)}catch(e){rows=null}
+  if(!rows){rows=[];for(let d=dari;d<=sampai;d=addD(d,1))((C().days[d]||{}).baris||[]).forEach(b=>rows.push({...b,tanggal:b.tanggal||d}))}
+  const r=rows.find(cocok);if(r)return`No. ${r.no}, ${tglPendek(r.tanggal)}${r.keterangan?', '+r.keterangan:''}`;
+  const w=ST.antre.find(x=>x.fn==='catat'&&x.args.p_jenis===jenis&&x.args.p_tanggal>=dari&&x.args.p_tanggal<=sampai&&x.args.p_baris.some(b=>b.akun===ak&&(b.debit===n||b.kredit===n)));
+  return w?`belum terkirim, ${tglPendek(w.args.p_tanggal)}${w.args.p_keterangan?', '+w.args.p_keterangan:''}`:null}
+// Tombol simpan: peringatan dobel muncul sekali; tekan lagi = tetap simpan. Ubah isian = cek ulang.
+const DOBEL_PESAN=d=>'⚠️ Kayaknya sudah dicatat ('+d+'). Kalau memang beda, tekan Simpan sekali lagi. Kalau salah pencet, tutup saja.';
+['#ovKeluar','#ovCatat','#ovNota'].forEach(o=>document.querySelector(o).addEventListener('input',()=>$$(o+' [data-dobel]').forEach(b=>delete b.dataset.dobel)));
 
 // ───── Detail & koreksi ─────
 let DET=null;
@@ -856,8 +870,10 @@ function bukaDetail(id){const g=kelompokkan(hariInfo().baris).find(x=>x.id===id)
     <table class="tbl" style="margin-top:8px"><tr><td><b>Akun</b></td><td class="n">Masuk (D)</td><td class="n">Keluar (K)</td></tr>
     ${g.baris.map(b=>`<tr><td>${esc(namaAkun(b.akun))}</td><td class="n">${b.debit?rp(b.debit):''}</td><td class="n">${b.kredit?rp(b.kredit):''}</td></tr>`).join('')}
     <tr class="tot"><td>Jumlah</td><td class="n">${rp(tot)}</td><td class="n">${rp(tot)}</td></tr></table></div>`;
-  const bisa=bisaCatat()&&g.jenis!=='saldo_awal';$('#dtKor').hidden=!bisa;
-  if(bisa){const t=tglKoreksi();$('#dtAlasan').value='';$('#dtKorTgl').textContent='Dibuat catatan pembalik bertanggal '+tglPanjang(t)+'. Catatan asli tetap tersimpan. Setelah itu catat ulang yang benar.';}
+  const nt=(C().nota||[]).some(n=>n.jurnal_id===g.id||(n.cicilan||[]).some(c=>Number(c.no)===Number(g.no)));
+  const bisa=bisaCatat()&&g.jenis!=='saldo_awal'&&!nt;$('#dtKor').hidden=!bisa;
+  if(nt)$('#dtIsi').insertAdjacentHTML('beforeend','<div class="hint" style="margin-top:8px">Catatan ini bagian dari nota hutang/piutang, jadi tidak bisa dibatalkan dari sini. Kabari pembukuan untuk dibetulkan lewat Koreksi.</div>');
+  if(bisa){const t=tglKoreksi();$('#dtAlasan').value='Salah pencet / dobel';$('#dtKorTgl').textContent='Dibuat catatan pembalik bertanggal '+tglPanjang(t)+'. Catatan asli tetap tersimpan. Setelah itu catat ulang yang benar.';}
   openOv('#ovDet')}
 function tglKoreksi(){return hariDitutup()?today():TGL}
 $('#dtKorBtn').onclick=()=>{const al=$('#dtAlasan').value.trim();if(!al){toast('Alasan wajib diisi');return}
@@ -1038,7 +1054,7 @@ function bukaKeluar(pre){if(!C().akun)return toast('Data belum dimuat — butuh 
   $('#klDari').innerHTML=kas.map(a=>`<option value="${esc(a.kode)}">${esc(a.nama)}</option>`).join('');$('#klDari').value=KAS_TUNAI;
   $('#klBon').innerHTML='<option value="">— pilih orang —</option>'+(C().akun||[]).filter(a=>a.aktif&&a.golongan==='bon').map(a=>`<option value="${esc(a.kode)}">${esc(a.nama)}</option>`).join('')+'<option value="__baru">+ Orang baru…</option>';
   if(pre&&pre.bon){$('#klJenis').value='bon_keluar|*';$('#klBon').value=pre.bon}
-  klJenisUbah();openOv('#ovKeluar')}
+  delete $('#klSave').dataset.dobel;klJenisUbah();openOv('#ovKeluar')}
 function klJenisUbah(){const j=$('#klJenis').value.split('|')[0];$('#klBonW').hidden=j!=='bon_keluar';$('#klBonBaru').hidden=$('#klBon').value!=='__baru';
   $('#klKetLbl').textContent=KET_WAJIB[j]?KET_WAJIB[j]+' (wajib)':'Keterangan (boleh kosong)';
   $('#klKet').placeholder=j==='belanja_barang'?'mis. Parfex nota 123, botol 30ml':j==='biaya'?'mis. lakban, plastik':j==='bon_keluar'?'mis. beras, bensin, cicilan HP':''}
@@ -1053,6 +1069,7 @@ $('#klSave').onclick=async()=>{const err=t=>{$('#klErr').textContent=t;$('#klErr
   if(jk==='bon_keluar'){akunK=$('#klBon').value;if(!akunK)return err('Pilih orang yang bon');
     if(akunK==='__baru'){const nm=$('#klBonBaru').value.trim();if(!nm)return err('Isi nama orang baru');if(!online())return err('Tambah orang baru butuh internet');
       const b=$('#klSave');b.disabled=true;try{akunK=await rpc('tambah_bon',{p_nama:nm});await muatMaster()}catch(e){b.disabled=false;return err(pesan(e))}b.disabled=false}}
+  const sb=$('#klSave');if(!sb.dataset.dobel&&$('#klBon').value!=='__baru'){const d=await cariDobel(TGL,jk,akunK,n);if(d){sb.dataset.dobel='1';return err(DOBEL_PESAN(d))}}delete sb.dataset.dobel;
   const id=uuid(),label=jk==='bon_keluar'?'Bon '+namaAkun(akunK).replace(/^Bon /,''):$('#klJenis').selectedOptions[0].textContent;
   ST.antre.push({id,fn:'catat',tanggal:TGL,label,t:Date.now(),
     args:{p_id:id,p_tanggal:TGL,p_sesi:sesiDefault(),p_jenis:jk,p_keterangan:ket||null,p_baris:[{akun:akunK,debit:n},{akun:dari,kredit:n}],p_koreksi_dari:null}});
@@ -1165,7 +1182,7 @@ function ntRincian(){return $$('#ntBaris .ntRow').map(r=>({nama:r.querySelector(
 function ntTotal(){return segVal('ntMode')==='rinci'?Math.round(ntRincian().reduce((a,r)=>a+r.qty*r.harga,0)):nilaiRp($('#ntN'))}
 function ntHitung(){const t=ntTotal();$('#ntTot').textContent=t?'Total nota: '+rp(t):''}
 function bukaNota(m,kode,pre){if(!online())return toast('Catat nota butuh internet');if(hariIniTutup())return toast('Hari ini sudah ditutup. Nota bisa dicatat besok pagi.');
-  pre=pre||{};NT={m,id:uuid(),jid:uuid(),sumber:pre.sumber||'manual'};const hut=m==='hutang',ak=(C().akun||[]).filter(a=>a.aktif);
+  pre=pre||{};NT={m,id:uuid(),jid:uuid(),sumber:pre.sumber||'manual',riw:!!pre.riw,selesai:pre.selesai};const hut=m==='hutang',ak=(C().akun||[]).filter(a=>a.aktif);
   $('#ntJudul').textContent=hut?'Nota belanja tempo':'Nota jualan tempo';$('#ntTgl').textContent='Dicatat hari ini, '+tglPanjang(today())+'.';
   $('#ntPihakLbl').textContent=hut?'Supplier':'Pelanggan';$('#ntLawanLbl').textContent=hut?'Barang masuk ke':'Jualan sektor';
   $('#ntPihak').innerHTML='<option value="">— pilih —</option>'+ak.filter(a=>a.golongan===m&&!['2-101','1-301'].includes(a.kode)).map(a=>`<option value="${esc(a.kode)}">${esc(a.nama.replace(/^(Hutang|Piutang) /,''))}</option>`).join('')+'<option value="__baru">+ '+(hut?'Supplier':'Pelanggan')+' baru…</option>';
@@ -1175,7 +1192,7 @@ function bukaNota(m,kode,pre){if(!online())return toast('Catat nota butuh intern
   (pre.rincian&&pre.rincian.length?pre.rincian:[null,null]).forEach(ntBaris);segSet('ntMode',pre.rincian&&pre.rincian.length?'rinci':'nominal');ntMode();
   if(pre.jatuh_tempo){segSet('ntJtSeg','');$$('#ntJtSeg button').forEach(b=>b.classList.remove('on'));$('#ntJt').value=pre.jatuh_tempo}else{segSet('ntJtSeg','14');ntJtUbah()}
   $('#ntLama').checked=false;$('#ntLamaTxt').textContent=hut?'Nota lama (barangnya sudah masuk sebelum pakai Buku Kas)':'Nota lama (jualannya sebelum pakai Buku Kas)';
-  $('#ntErr').hidden=true;ntHitung();openOv('#ovNota')}
+  $('#ntErr').hidden=true;delete $('#ntSave').dataset.dobel;ntHitung();openOv('#ovNota')}
 function ntMode(){const r=segVal('ntMode')==='rinci';$('#ntNomW').hidden=r;$('#ntRinciW').hidden=!r;ntHitung()}
 $$('#ntMode button').forEach(b=>b.addEventListener('click',ntMode));$$('#ntJtSeg button').forEach(b=>b.addEventListener('click',ntJtUbah));
 $('#ntPihak').onchange=()=>{$('#ntPihakBaru').hidden=$('#ntPihak').value!=='__baru';if(!$('#ntPihakBaru').hidden)$('#ntPihakBaru').focus()};
@@ -1191,12 +1208,15 @@ $('#ntSave').onclick=async()=>{const err=t=>{$('#ntErr').textContent=t;$('#ntErr
   if(segVal('ntMode')==='rinci'&&!rinci.length)return err('Isi rincian barang atau pilih "Total saja"');
   if(!(tot>0))return err('Total nota harus lebih dari 0');if(tot>999999999999)return err('Nominal terlalu besar');
   if(jt&&jt<today())return err('Jatuh tempo tidak boleh sebelum hari ini');
-  const b=$('#ntSave');b.disabled=true;
+  const b=$('#ntSave');
+  if(!b.dataset.dobel&&pk!=='__baru'){const sama=(C().nota||[]).find(x=>x.akun===pk&&(x.no_nota.toLowerCase()===no.toLowerCase()||(Number(x.nominal)===tot&&Math.abs((new Date(x.tanggal)-new Date(today()))/864e5)<=3)));
+    if(sama){b.dataset.dobel='1';return err(DOBEL_PESAN('Nota '+sama.no_nota+', '+tglPendek(sama.tanggal)+', '+rp(sama.nominal)))}}
+  delete b.dataset.dobel;b.disabled=true;
   try{if(pk==='__baru'){pk=await rpc('tambah_pihak',{p_jenis:NT.m,p_nama:nmBaru});await muatMaster()}
     const lama=$('#ntLama').checked;
     await rpc('catat_nota',{p_id:NT.id,p_jurnal_id:NT.jid,p_tanggal:today(),p_sesi:sesiDefault(),p_jenis_jurnal:lama?(hut?'hutang_awal':'piutang_awal'):(hut?'belanja_tempo':'jual_tempo'),
       p_akun:pk,p_lawan:lama?null:$('#ntLawan').value,p_no_nota:no,p_jatuh_tempo:jt,p_nominal:tot,p_rincian:rinci.map(r=>({nama:r.nama,qty:r.qty,harga:r.harga})),p_catatan:$('#ntKet').value.trim()||null,p_sumber:NT.sumber});
-    $('#ovNota').classList.remove('on');toast('Nota '+no+' '+rp(tot)+' tersimpan');if(NT.selesai)NT.selesai(NT.jid);await muatSaldo();if(TGL===today())muatHari(TGL).then(renderAll).catch(()=>{})}
+    $('#ovNota').classList.remove('on');toast('Nota '+no+' '+rp(tot)+' tersimpan');if(NT.selesai)NT.selesai(NT.jid);await muatSaldo();if(TGL===today())muatHari(TGL).then(renderAll).catch(()=>{});if(NT.riw)bukaRiwayat(pk)}
   catch(e){err(pesan(e))}b.disabled=false};
 function bukaNotaDet(id){const n=(C().nota||[]).find(x=>x.id===id);if(!n)return;const hut=n.jenis==='hutang',r=n.rincian||[],c=n.cicilan||[];
   $('#ndJudul').textContent='Nota '+n.no_nota;
@@ -1218,10 +1238,10 @@ function notaTeks(ns,pihak){const piu=ns[0]&&ns[0].jenis==='piutang',nm=pihak.re
   L.push('','*Total sisa: '+rp(ns.reduce((a,n)=>a+Number(n.sisa),0))+'*');if(piu)L.push('Terima kasih 🙏');L.push('— Albarokah Wangi');return L.join('\n')}
 function tagihWa(kode){const ns=notaBuka(kode);if(!ns.length)return toast('Tidak ada nota yang belum lunas');waBuka(notaTeks(ns,namaAkun(kode)))}
 let BN=null;
-function bukaBayarNota(kode,notaId){if(!online())return toast('Bayar nota butuh internet');if(hariIniTutup())return toast('Hari ini sudah ditutup. Pembayaran bisa dicatat besok pagi.');
+function bukaBayarNota(kode,notaId,riw){if(!online())return toast('Bayar nota butuh internet');if(hariIniTutup())return toast('Hari ini sudah ditutup. Pembayaran bisa dicatat besok pagi.');
   const ns=notaBuka(kode).sort((a,b)=>(a.jatuh_tempo||a.tanggal)<(b.jatuh_tempo||b.tanggal)?-1:1);
   if(!ns.length)return toast('Tidak ada nota yang belum lunas. Kalau bayar hutang/piutang lama tanpa nota, pakai "Catat lainnya".');
-  const a=akun(kode),hut=a.golongan==='hutang';BN={kode,id:uuid(),ns};
+  const a=akun(kode),hut=a.golongan==='hutang';BN={kode,id:uuid(),ns,riw:!!riw};
   $('#bnJudul').textContent=(hut?'Bayar ':'Terima bayar · ')+a.nama.replace(/^(Hutang|Piutang) /,'');$('#bnTgl').textContent='Dicatat hari ini, '+tglPanjang(today())+'.';
   $('#bnKasLbl').textContent=hut?'Dibayar dari':'Uang masuk ke';
   $('#bnKas').innerHTML=(C().akun||[]).filter(x=>x.golongan==='kas'&&x.aktif).map(x=>`<option value="${esc(x.kode)}">${esc(x.nama)}</option>`).join('');$('#bnKas').value=KAS_TUNAI;
@@ -1237,7 +1257,7 @@ $('#bnSave').onclick=async()=>{const err=t=>{$('#bnErr').textContent=t;$('#bnErr
   const tot=al.reduce((a,x)=>a+x.jumlah,0),b=$('#bnSave');b.disabled=true;
   try{await rpc('bayar_nota',{p_jurnal_id:BN.id,p_tanggal:today(),p_sesi:sesiDefault(),p_kas:$('#bnKas').value,p_alokasi:al.map(x=>({nota:x.nota,jumlah:x.jumlah})),p_keterangan:$('#bnKet').value.trim()||null});
     $('#ovBayarNota').classList.remove('on');toast('Pembayaran '+rp(tot)+' tersimpan');await muatSaldo();if(TGL===today())muatHari(TGL).then(renderAll).catch(()=>{});
-    if($('#ovRiw').classList.contains('on')&&RW)bukaRiwayat(RW.kode)}
+    if(BN.riw||$('#ovRiw').classList.contains('on'))bukaRiwayat(BN.kode)}
   catch(e){err(pesan(e))}b.disabled=false};
 // ───── Orang bon baru & pisah bon (tiap orang bon sendiri, tidak dicampur) ─────
 const bonAkun=()=>(C().akun||[]).filter(a=>a.aktif&&a.golongan==='bon');
@@ -1346,7 +1366,7 @@ async function bukaRiwayat(kode){const a=akun(kode);$('#rwTitle').textContent=a.
   $('#rwActs').innerHTML=!bisaCatat()?'':isBon?`<button class="btn" data-p="bon_keluar">Bon keluar</button><button class="btn pri" data-p="bon_bayar">Bayar bon</button><button class="btn kecil" data-p="pisah" style="grid-column:1/3">Pisah sebagian bon ini ke orang lain</button>`
     :M?`<button class="btn" data-p="nota">+ Nota</button><button class="btn pri" data-p="bayarnota">${M.lblBayar}</button>${a.golongan==='piutang'?'<button class="btn wa kecil" data-p="tagih" style="grid-column:1/3">Tagih lewat WA</button>':''}`:'';
   $$('#rwActs [data-p]').forEach(b=>b.onclick=()=>{if(b.dataset.p==='tagih')return tagihWa(kode);$('#ovRiw').classList.remove('on');goTab('hari');
-    const p=b.dataset.p;if(p==='nota'){goTab('bon');return bukaNota(a.golongan,kode)}if(p==='bayarnota'){goTab('bon');return bukaBayarNota(kode)}if(p==='tagih'){goTab('bon');return tagihWa(kode)}
+    const p=b.dataset.p;if(p==='nota'){goTab('bon');return bukaNota(a.golongan,kode,{riw:1})}if(p==='bayarnota'){goTab('bon');return bukaBayarNota(kode,null,true)}if(p==='tagih'){goTab('bon');return tagihWa(kode)}
     if(p==='pisah'){goTab('bon');return bukaPisah(kode)}if(p==='bon_keluar')return bukaKeluar({bon:kode});
     bukaCatat({jenis:p,[b.dataset.s||'kredit']:kode})});
   openOv('#ovRiw');

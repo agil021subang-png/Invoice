@@ -91,6 +91,19 @@ async function tungguTeks(page, sel, isi) {
   await page.waitForFunction(() => !document.querySelector('#hList .wait'));
   await tungguTeks(page, '#hKas', 'Rp11.050.000');
   ok(true, 'listrik Rp150.000 tercatat, brankas jadi Rp11.050.000');
+  // Penjaga dobel: nominal + jenis + akun sama dalam 3 hari → diingatkan dulu
+  await page.click('#bKeluar'); await page.selectOption('#klJenis', 'biaya|6-102'); await page.type('#klN', '150000'); await page.fill('#klKet', 'Token listrik lagi');
+  await page.click('#klSave'); await tungguTeks(page, '#klErr', 'Kayaknya sudah dicatat');
+  ok((await teks(page, '#klErr')).includes('Token listrik') && await page.locator('#ovKeluar.on').isVisible(), 'dobel: diingatkan "Kayaknya sudah dicatat (No. …, Token listrik)", belum disimpan');
+  await page.click('#klSave'); await tungguTeks(page, '#hList', 'Token listrik lagi');
+  await page.waitForFunction(() => !document.querySelector('#hList .wait'));
+  await tungguTeks(page, '#hKas', 'Rp10.900.000'); ok(true, 'tekan Simpan sekali lagi → tetap tersimpan');
+  // Salah pencet → batalkan 1 ketukan (alasan sudah terisi)
+  await page.click('#hList [data-j]:has-text("Token listrik lagi")'); await page.waitForSelector('#ovDet.on');
+  ok((await page.inputValue('#dtAlasan')) === 'Salah pencet / dobel', 'batalkan: alasan sudah terisi otomatis');
+  await page.click('#dtKorBtn'); await page.click('#dtKorBtn');
+  await tungguTeks(page, '#hList', 'Batal No.'); await page.waitForFunction(() => !document.querySelector('#hList .wait'));
+  await tungguTeks(page, '#hKas', 'Rp11.050.000'); ok(true, 'catatan dobel dibatalkan, brankas kembali Rp11.050.000');
   await page.click('#bKeluar'); await page.selectOption('#klJenis', 'barang_modal|1-501'); await page.type('#klN', '5000'); await page.click('#klSave');
   ok((await teks(page, '#klErr')).includes('Nama barang wajib'), 'barang modal tanpa nama ditolak');
   await page.selectOption('#klJenis', 'bon_keluar|*'); await page.selectOption('#klBon', '__baru');
@@ -166,7 +179,8 @@ async function tungguTeks(page, sel, isi) {
   ok((await teks(page, '#ntTot')).includes('Rp2.000.000'), 'rincian barang dijumlah otomatis: Rp2.000.000');
   await page.screenshot({ path: SHOT + '/4c-nota.png', fullPage: true });
   await page.click('#ntSave'); await tungguTeks(page, '#toast', 'Nota SMG.066879 Rp2.000.000 tersimpan');
-  await page.click('#ovRiw [data-close]').catch(() => {});
+  await page.waitForSelector('#ovRiw.on'); await tungguTeks(page, '#rwIsi', 'SMG.066879');
+  ok(true, 'setelah simpan nota, balik ke riwayat supplier'); await page.click('#ovRiw [data-close]');
   await tungguTeks(page, '#bonIsi', '1 nota belum lunas');
   ok(/Hutang Parfex[\s\S]*1 nota belum lunas · jatuh tempo[\s\S]*Rp2\.000\.000/.test(await teks(page, '#bonIsi')), 'hutang Parfex Rp2.000.000, 1 nota belum lunas + jatuh tempo');
   await page.click('#bonIsi [data-a]:has-text("Hutang Parfex")'); await tungguTeks(page, '#rwIsi', 'SMG.066879');
@@ -178,7 +192,7 @@ async function tungguTeks(page, sel, isi) {
   await page.fill('#bnTot', ''); await page.type('#bnTot', '500000');
   ok((await page.inputValue('#bnList [data-bn]')) === '500.000', 'jumlah dibagi ke nota');
   await page.click('#bnSave'); await tungguTeks(page, '#toast', 'Pembayaran Rp500.000 tersimpan');
-  await page.click('#ovRiw [data-close]').catch(() => {});
+  await page.waitForSelector('#ovRiw.on'); await page.click('#ovRiw [data-close]');
   await tungguTeks(page, '#bonIsi', 'Rp1.500.000');
   await page.click('#bonIsi [data-a]:has-text("Hutang Parfex")'); await tungguTeks(page, '#rwIsi', 'dibayar Rp500.000');
   await page.click('#rwIsi [data-nota]'); await page.waitForSelector('#ovNotaDet.on');
@@ -193,9 +207,7 @@ async function tungguTeks(page, sel, isi) {
   await page.click('#rwActs [data-p=nota]'); await page.waitForSelector('#ovNota.on');
   await page.fill('#ntNo', 'J-01'); await page.type('#ntN', '700000'); await page.check('#ntLama');
   await page.click('#ntSave'); await tungguTeks(page, '#toast', 'Nota J-01 Rp700.000 tersimpan');
-  await page.click('#ovRiw [data-close]').catch(() => {});
-  await tungguTeks(page, '#bonIsi', 'Rp700.000');
-  await page.click('#bonIsi [data-a]:has-text("Piutang Kia Parfum")'); await tungguTeks(page, '#rwIsi', 'J-01');
+  await page.waitForSelector('#ovRiw.on'); await tungguTeks(page, '#rwIsi', 'J-01');
   await page.evaluate(() => { window.__wa = null; window.open = u => { window.__wa = u; return null } });
   await page.click('#rwActs [data-p=tagih]');
   const wa2 = decodeURIComponent(await page.evaluate(() => window.__wa || ''));
@@ -203,8 +215,8 @@ async function tungguTeks(page, sel, isi) {
   await page.click('#rwActs [data-p=bayarnota]'); await page.waitForSelector('#ovBayarNota.on');
   ok((await teks(page, '#bnKasLbl')) === 'Uang masuk ke', 'pelanggan bayar: uang masuk ke kas');
   await page.type('#bnTot', '500000'); await page.click('#bnSave'); await tungguTeks(page, '#toast', 'Pembayaran Rp500.000 tersimpan');
-  await tungguTeks(page, '#rwIsi', 'Rp200.000');
-  ok(true, 'piutang Kia Parfum tinggal Rp200.000');
+  await page.waitForSelector('#ovRiw.on'); await tungguTeks(page, '#rwIsi', 'Rp200.000');
+  ok(/Nota belum lunas\s+Rp200\.000/i.test(await teks(page, '#rwIsi')), 'piutang Kia Parfum tinggal Rp200.000, riwayat terbuka lagi');
   await page.click('#ovRiw [data-close]'); await page.click('#bonSeg [data-v=bon]');
   await page.click('nav [data-t=hari]');
   await tungguTeks(page, '#hKas .big', 'Rp81.750.000');
@@ -255,7 +267,7 @@ async function tungguTeks(page, sel, isi) {
   await page.locator('#hList [data-j]', { hasText: 'Saldo awal' }).click();
   ok(await page.locator('#dtKor').isHidden(), 'saldo awal tidak bisa dibatalkan dari layar');
   await page.click('#ovDet [data-close]');
-  await page.locator('#hList [data-j]', { hasText: 'Token listrik' }).click();
+  await page.locator('#hList [data-j]', { hasText: 'Token listrik' }).first().click();
   await page.waitForSelector('#dtKor:not([hidden])');
   ok((await teks(page, '#dtKorTgl')).includes(hariIni), 'koreksi diberi tanggal hari ini');
   await page.click('#ovDet [data-close]');
@@ -287,7 +299,7 @@ async function tungguTeks(page, sel, isi) {
   await page.click('#rkIsi tr[data-rf]:has-text("Listrik")'); await page.waitForSelector('#ovRinci.on');
   await tungguTeks(page, '#rcIsi', 'Token listrik');
   const rc = await teks(page, '#rcIsi');
-  ok(/Total · 1 catatan\s+Rp150\.000/.test(rc) && rc.includes('Kas brankas'), 'ketuk biaya Listrik → rincian: Token listrik Rp150.000 dari Kas brankas');
+  ok(/Total · \d+ catatan\s+Rp150\.000/.test(rc) && rc.includes('Kas brankas'), 'ketuk biaya Listrik → rincian: Token listrik Rp150.000 dari Kas brankas');
   await page.screenshot({ path: SHOT + '/6b-rincian.png' });
   await page.evaluate(() => { window.__wa = null; window.open = u => { window.__wa = u; return null } });
   await page.click('#rcWa');
