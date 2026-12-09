@@ -277,6 +277,17 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
 .tyContoh{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chip{border:1px solid var(--line);background:var(--card);color:inherit;border-radius:99px;padding:7px 12px;font-size:13px;cursor:pointer}
 .tyIn{display:flex;gap:8px;align-items:flex-end;margin-top:8px}.tyIn textarea{flex:1;resize:none;min-height:0}.tyIn .btn{width:auto;padding-left:18px;padding-right:18px}
 .cGrup{grid-column:1/-1}#cPilih .sec.cGrup{margin:10px 0 0}#cPilih .hint.cGrup{margin:0}
+/* Kunci PIN (sama dengan app Tagihan) */
+.lock{position:fixed;inset:0;z-index:200;background:#0f141a;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px 24px max(24px,env(safe-area-inset-bottom))}
+body.locked .lock{display:flex}body.locked>*:not(.lock):not(#toast){visibility:hidden}
+.lock h3{font-size:20px;margin:10px 0 4px;font-weight:600}.lock p{font-size:13px;opacity:.75;min-height:18px;text-align:center}
+.dots{display:flex;gap:16px;margin:22px 0 26px;height:18px;align-items:center}.dots i{display:block;flex:0 0 16px;width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:2px solid rgba(255,255,255,.7)}.dots i.dot-on{background:#fff;border-color:#fff}
+.dots.shake{animation:shk .35s}@keyframes shk{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
+.kp{display:grid;grid-template-columns:repeat(3,76px);gap:14px}
+.kp button{width:76px;height:76px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:28px;font-weight:600;border:0;transition:transform .08s,background .08s;user-select:none;-webkit-user-select:none;touch-action:none}
+.kp button:active,.kp button.prs{background:rgba(255,255,255,.3);transform:scale(.94)}
+.kp button.t{background:rgba(255,255,255,.06);font-size:16px;font-weight:700;border:1.5px solid rgba(255,255,255,.25)}.kp button.t.del{font-size:26px}.kp button.t.ok{background:#2fd08a;color:#0f141a;border-color:#2fd08a;font-size:17px}
+.lock .lk2{margin-top:18px;font-size:14px;font-weight:700;color:#8fd8ff;padding:8px;background:none;border:0}
 </style>
 </head>
 <body>
@@ -378,12 +389,23 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
       </div>
       <div class="card" id="koCard" style="margin-top:10px" hidden>
         <b>Sambung ke KO AI</b>
-        <p class="hint">Ringkasan buku (jualan, belanja, biaya, saldo uang, bon, hari ditutup) dikirim otomatis ke KO AI tiap app ini dibuka. Token cuma bisa <b>mengirim</b> dan mengambil antrean nota dari WA, tidak bisa membaca data KO AI lainnya. Kalau app Tagihan di HP ini sudah tersambung, isiannya terisi sendiri.</p>
+        <p class="hint">Ringkasan buku (jualan, belanja, biaya, saldo uang, bon, hari ditutup) dikirim otomatis ke KO AI tiap app ini dibuka. Token cuma bisa <b>mengirim</b> dan mengambil antrean nota dari WA, tidak bisa membaca data KO AI lainnya. </p>
         <div class="hint" id="koStat" style="font-weight:600"></div>
         <label class="lb" for="koUrl">Alamat KO AI</label><input class="f" id="koUrl" placeholder="https://ab-ai-worker.xxx.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <label class="lb" for="koTok">Token aplikasi (sama dengan di app Tagihan)</label><input class="f" id="koTok" type="password" placeholder="kosongkan kalau tidak diganti" autocomplete="off">
+        <label class="lb" for="koTok">Token aplikasi</label><input class="f" id="koTok" type="password" placeholder="kosongkan kalau tidak diganti" autocomplete="off">
         <button class="btn pri wide" id="koSave">Simpan &amp; kirim sekarang</button>
         <button class="btn wide" id="koOff">Putuskan</button>
+      </div>
+      <div class="card" id="lkCard" style="margin-top:10px">
+        <b>Kunci apk (PIN)</b>
+        <p class="hint">Khusus HP / komputer ini. Kalau ditinggal, Buku Kas minta PIN atau Face ID sebelum bisa dibuka lagi.</p>
+        <table class="tbl"><tr><td>Status</td><td class="n" id="lkStat"></td></tr></table>
+        <div id="lkOpts">
+          <label class="lb" for="lkDelay">Kunci otomatis kalau ditinggal</label>
+          <select class="f" id="lkDelay"><option value="0">Langsung</option><option value="60">1 menit</option><option value="300">5 menit</option><option value="900">15 menit</option><option value="1800">30 menit</option></select>
+          <button class="btn wide" id="lkBioSet" hidden style="margin-top:10px">Aktifkan Face ID / sidik jari</button>
+        </div>
+        <div class="grid2" style="margin-top:10px"><button class="btn pri" id="lkSet">Pasang PIN</button><button class="btn" id="lkOff">Matikan PIN</button></div>
       </div>
       <details class="card panduan" style="margin-top:10px"><summary><b>Panduan singkat</b></summary>
         <ol>
@@ -631,10 +653,20 @@ nav button.plus{background:var(--grad);border-color:var(--bg);box-shadow:0 0 22p
 </div></div>
 
 <div id="toast"></div>
+<div class="lock" id="lockScr">
+  <div style="font-size:34px">🔒</div>
+  <h3 id="lkTitle">Masukkan PIN</h3><p id="lkMsg"></p>
+  <div class="dots" id="lkDots"></div>
+  <div class="kp" id="lkPad"></div>
+  <button class="lk2" id="lkBio" hidden>Pakai Face ID / sidik jari</button>
+  <button class="lk2" id="lkKetik" style="color:rgba(255,255,255,.85);font-weight:600">⌨️ Ketik pakai keyboard</button>
+  <input id="lkIn" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Ketik PIN" style="position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;caret-color:transparent">
+  <button class="lk2" id="lkForgot" style="color:rgba(255,255,255,.7);font-weight:600">Lupa PIN?</button>
+</div>
 
 <script>
 'use strict';
-const APP_VER='kas-2.5';
+const APP_VER='kas-2.6';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -770,7 +802,7 @@ function openOv(id){$(id).classList.add('on')}
 function closeOv(el){el.closest('.ov').classList.remove('on')}
 $$('[data-close]').forEach(b=>b.onclick=()=>closeOv(b));
 // Komputer: Esc menutup jendela yang terbuka.
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const o=[...$$('.ov.on')].pop();if(o){const x=o.querySelector('[data-close]');if(x)x.click();else o.classList.remove('on')}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.body.classList.contains('locked'))return;const o=[...$$('.ov.on')].pop();if(o){const x=o.querySelector('[data-close]');if(x)x.click();else o.classList.remove('on')}});
 $$('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('on')}));
 function segSet(id,v){$$('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
 function segVal(id){const b=$('#'+id+' button.on');return b?b.dataset.v:null}
@@ -1789,6 +1821,63 @@ $('#koSave').onclick=()=>{const url=$('#koUrl').value.trim().replace(/\/+$/,''),
   if(tok&&tok.length<24)return toast('Token minimal 24 karakter');if(!tok&&!KO.tok)return toast('Isi token aplikasi dulu');
   KO.url=url;if(tok)KO.tok=tok;delete KO.lepas;KO.hash='';KO.err='';koSave_();$('#koTok').value='';koStat();koKirim(true)};
 $('#koOff').onclick=()=>{KO={lepas:true};koSave_();$('#koTok').value='';$('#koUrl').value=KO_URL;koStat();toast('Sambungan ke KO AI diputus')};
+// ───── Kunci PIN + Face ID (C2, sama dengan app Tagihan; khusus perangkat ini) ─────
+const LKK=K+'_lock';let LK=(()=>{try{return JSON.parse(localStorage.getItem(LKK)||'{}')||{}}catch(e){return{}}})();
+const lkSave=()=>{try{localStorage.setItem(LKK,JSON.stringify(LK))}catch(e){}};
+const hasPin=()=>!!LK.hash;
+async function pinHash(pin,salt){let d=new TextEncoder().encode(salt+':'+pin);for(let k=0;k<2000;k++)d=new Uint8Array(await crypto.subtle.digest('SHA-256',d));return[...d].map(b=>b.toString(16).padStart(2,'0')).join('')}
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))),ub64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+let lkMode='unlock',lkBuf='',lkFirst='',lkResolve=null,hiddenAt=0,lkQ=Promise.resolve();
+$('#lkPad').innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')+`<button class="t" data-k="x" id="lkCancel">Batal</button><button data-k="0">0</button><button class="t del" data-k="b" aria-label="Hapus">⌫</button>`;
+function lkDraw(){const n=lkMode==='unlock'||lkMode==='verify'?(LK.len||4):6;$('#lkDots').innerHTML=Array.from({length:n},(_,k)=>`<i class="${k<lkBuf.length?'dot-on':''}"></i>`).join('');
+  const c=$('#lkCancel'),set=lkMode==='set1'||lkMode==='set2',ok=set&&lkBuf.length>=4;c.textContent=ok?'✓ OK':'Batal';c.dataset.k=ok?'ok':'x';c.classList.toggle('ok',ok)}
+function showLock(mode,title,msg){lkMode=mode;lkBuf='';$('#lkTitle').textContent=title;$('#lkMsg').textContent=msg||'';$('#lkCancel').style.visibility=mode==='unlock'?'hidden':'visible';
+  $('#lkForgot').hidden=mode!=='unlock';$('#lkBio').hidden=!(mode==='unlock'&&LK.cred);document.body.classList.add('locked');lkDraw()}
+function hideLock(){document.body.classList.remove('locked');lkBuf='';$('#lkIn').blur()}
+function lkShake(msg){$('#lkMsg').textContent=msg;const d=$('#lkDots');d.classList.remove('shake');void d.offsetWidth;d.classList.add('shake');lkBuf='';setTimeout(lkDraw,350)}
+async function lkNext(){if(lkBuf.length<4)return lkShake('Minimal 4 angka');
+  if(lkMode==='set1'){lkFirst=lkBuf;showLock('set2','Ulangi PIN baru','Ketik sekali lagi, lalu tekan ✓');return}
+  if(lkMode==='set2'){if(lkBuf!==lkFirst)return showLock('set1','PIN nggak sama','Ulangi dari awal: ketik PIN baru (4–6 angka), lalu ✓');
+    LK.salt=b64(crypto.getRandomValues(new Uint8Array(16)));LK.hash=await pinHash(lkBuf,LK.salt);LK.len=lkBuf.length;LK.fail=0;LK.until=0;if(LK.delay===undefined)LK.delay=60;lkSave();hideLock();drawLockCard();toast('PIN terpasang 🔒')}}
+async function lkInput_(k){
+  if(k==='ok')return lkNext();
+  if(k==='x'){hideLock();if(lkResolve){lkResolve(null);lkResolve=null}return}
+  if(k==='b'){lkBuf=lkBuf.slice(0,-1);lkDraw();return}
+  if(lkMode==='unlock'&&LK.until&&Date.now()<LK.until)return lkShake('Tunggu '+Math.ceil((LK.until-Date.now())/1000)+' detik');
+  if(lkBuf.length>=6)return;lkBuf+=k;lkDraw();
+  if(lkMode==='unlock'){if(lkBuf.length<(LK.len||4))return;
+    if(await pinHash(lkBuf,LK.salt)===LK.hash){LK.fail=0;LK.until=0;lkSave();hideLock();afterUnlock()}
+    else{LK.fail=(LK.fail||0)+1;if(LK.fail>=5){LK.until=Date.now()+30000;LK.fail=0}lkSave();lkShake(LK.until>Date.now()?'Salah 5x — tunggu 30 detik':'PIN salah')}}
+  else if(lkMode==='set1'||lkMode==='set2'){if(lkBuf.length===6)lkNext()}
+  else if(lkMode==='verify'){if(lkBuf.length<(LK.len||4))return;if(await pinHash(lkBuf,LK.salt)===LK.hash){hideLock();lkResolve&&lkResolve(true);lkResolve=null}else lkShake('PIN salah')}}
+const lkInput=k=>(lkQ=lkQ.then(()=>lkInput_(k)).catch(()=>{}));
+$('#lkPad').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-k]');if(!b)return;e.preventDefault();b.classList.add('prs');setTimeout(()=>b.classList.remove('prs'),120);lkInput(b.dataset.k)});
+$('#lkPad').addEventListener('click',e=>e.preventDefault());
+const lkFokus=()=>{const i=$('#lkIn');i.focus();i.click()};$('#lkKetik').onclick=lkFokus;$('#lkDots').addEventListener('click',lkFokus);
+$('#lkIn').addEventListener('input',e=>{const d=e.target.value.replace(/\D/g,'');e.target.value='';for(const c of d)lkInput(c)});
+$('#lkIn').addEventListener('keydown',e=>{if(e.key==='Backspace'){e.preventDefault();lkInput('b')}else if(e.key==='Enter'){e.preventDefault();lkInput('ok')}});
+document.addEventListener('keydown',e=>{if(!document.body.classList.contains('locked')||e.target.id==='lkIn')return;if(/^\d$/.test(e.key))lkInput(e.key);else if(e.key==='Backspace')lkInput('b');else if(e.key==='Enter')lkInput('ok')});
+function askPin(){return new Promise(r=>{lkResolve=r;showLock('verify','Masukkan PIN lama','')})}
+function afterUnlock(){renderAll();segarkan()}
+async function bioUnlock(){try{const c=await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:ub64(LK.cred)}],userVerification:'required',timeout:60000}});if(c){hideLock();afterUnlock()}}catch(e){$('#lkMsg').textContent='Face ID dibatalkan — pakai PIN'}}
+$('#lkBio').onclick=bioUnlock;
+$('#lkBioSet').onclick=async()=>{if(LK.cred){LK.cred='';lkSave();drawLockCard();return toast('Face ID dimatikan')}
+  try{const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'Buku Kas AB Wangi'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'buku-kas',displayName:'Buku Kas'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000}});
+    LK.cred=b64(c.rawId);lkSave();drawLockCard();toast('Face ID aktif ✓')}catch(e){toast('Face ID nggak bisa diaktifkan di perangkat ini')}};
+function drawLockCard(){const on=hasPin();$('#lkStat').textContent=on?'🔒 PIN aktif'+(LK.cred?' + Face ID':''):'Tanpa PIN';$('#lkOpts').hidden=!on;$('#lkOff').hidden=!on;$('#lkSet').textContent=on?'Ganti PIN':'Pasang PIN';
+  $('#lkDelay').value=String(LK.delay??60);const bisa=!!window.PublicKeyCredential&&(location.protocol==='https:'||location.hostname==='localhost');$('#lkBioSet').hidden=!(on&&bisa);$('#lkBioSet').textContent=LK.cred?'Matikan Face ID / sidik jari':'Aktifkan Face ID / sidik jari'}
+$('#lkSet').onclick=async()=>{if(hasPin()&&!(await askPin()))return;showLock('set1','Bikin PIN baru','Ketik 4–6 angka, lalu tekan ✓')};
+$('#lkOff').onclick=async()=>{if(!(await askPin()))return;LK={};lkSave();drawLockCard();toast('PIN dimatikan')};
+$('#lkDelay').onchange=e=>{LK.delay=+e.target.value;lkSave()};
+// Lupa PIN: buktikan pakai password akun Buku Kas (Supabase), lalu PIN dihapus
+$('#lkForgot').onclick=async()=>{if(!ST.sy||!ST.sy.email){$('#lkMsg').textContent='Belum masuk akun, PIN tidak bisa direset di sini.';return}
+  const pw=prompt('Lupa PIN? Masukkan password akun Buku Kas ('+ST.sy.email+') untuk menghapus PIN:');if(!pw)return;
+  try{tokens(await http('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:ST.sy.email,password:pw})},false));save();
+    LK={};lkSave();hideLock();drawLockCard();afterUnlock();toast('PIN dihapus. Pasang lagi di Atur kalau perlu.',4000)}
+  catch(e){$('#lkMsg').textContent='Password salah / butuh internet'}};
+document.addEventListener('visibilitychange',()=>{if(!hasPin())return;if(document.hidden){hiddenAt=Date.now()}
+  else if(hiddenAt&&!document.body.classList.contains('locked')&&(Date.now()-hiddenAt)/1000>=(LK.delay??60))showLock('unlock','Masukkan PIN','')});
+drawLockCard();if(hasPin())showLock('unlock','Masukkan PIN','');
 // Margin perkiraan: diisi admin utama, dilihat admin cadangan & Kiai. Kasir tidak bisa membaca (RLS).
 const margin=()=>(C().peng||{}).margin_perkiraan||null;
 const fmtPersen=v=>v==null?'belum diisi':String(v).replace('.',',')+'%';
