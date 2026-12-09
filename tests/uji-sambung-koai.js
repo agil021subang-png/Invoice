@@ -1,4 +1,5 @@
 // Uji "Sambung ke KO AI" di kas/ (Playwright) — KO AI ditiru server kecil di sini, jadi tidak butuh KO AI asli.
+// Yang dicatat di `masuk` cuma kiriman /api/kas/sync (ambil antrean nota WA diuji di uji-nota-wa.js).
 // Pakai (setelah uji-layar-kas.js jalan, supaya buku sudah berisi):
 //   node tests/uji-sambung-koai.js http://127.0.0.1:8787
 const http = require('http');
@@ -14,7 +15,7 @@ const srv = http.createServer((req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
   let b = ''; req.on('data', d => b += d); req.on('end', () => {
     const body = JSON.parse(b || '{}');
-    masuk.push({ path: req.url, auth: req.headers.authorization, body });
+    if (req.url === '/api/kas/sync') masuk.push({ path: req.url, auth: req.headers.authorization, body });
     res.writeHead(jawab, { ...cors, 'content-type': 'application/json' });
     res.end(JSON.stringify(jawab === 200 ? { ok: true, hari: (body.hari || []).length } : { error: 'Invalid token' }));
   });
