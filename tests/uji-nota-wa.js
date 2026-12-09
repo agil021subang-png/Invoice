@@ -17,6 +17,7 @@ const nota = [
   { id: 'wa-104-0', tipe: 'hutang', pihak: 'Ngawur', no_nota: 'X-1', tgl: hariIni, jatuh_tempo: null, nominal: 5000, rincian: [], catatan: '', mungkin_dobel: 'wa-101-0', peringatan: ['Mirip nota yang sudah pernah masuk (wa-101-0). Cek dulu, jangan sampai dobel.'] },
   { id: 'wa-105-0', tipe: 'lunas', pihak: 'Parfex', no_nota: 'N-80', tgl: hariIni, jatuh_tempo: null, nominal: 150000, rincian: [{ nama: 'Botol', qty: 10, harga: 14000 }], catatan: '', peringatan: ['Jumlah baris 140000 ≠ total 150000'] },
   { id: 'wa-106-0', tipe: 'bayar_hutang', pihak: 'parfex', no_nota: '', tgl: hariIni, jatuh_tempo: null, nominal: 80000, rincian: [], catatan: '' },
+  { id: 'wa-108-0', tipe: 'hutang', pihak: 'PT Parfex', no_nota: 'n-77', tgl: hariIni, jatuh_tempo: null, nominal: 250000, rincian: [], catatan: 'foto ulang' },
   { id: 'wa-107-0', tipe: 'bayar_piutang', pihak: 'Toko Baru Jaya', no_nota: '', tgl: hariIni, jatuh_tempo: null, nominal: 30000, rincian: [], catatan: 'bayar' },
 ];
 const status = {}, log = [];
@@ -76,13 +77,13 @@ const tungguTeks = (page, sel, t, ms = 10000) => page.waitForFunction(([s, t]) =
 
   // 1) Beranda: pemberitahuan nota dari WA
   await page.evaluate(() => { WA.at = 0; muatWa(true); });
-  await tungguTeks(page, '#hBanner', '7 nota dari WA menunggu dicatat');
+  await tungguTeks(page, '#hBanner', '8 nota dari WA menunggu dicatat');
   ok(log.some(l => l.path === '/api/kas/nota-masuk' && l.auth === 'Bearer ' + TOKEN), 'ambil antrean nota WA pakai token aplikasi');
-  ok(true, 'beranda: "7 nota dari WA menunggu dicatat"');
+  ok(true, 'beranda: "8 nota dari WA menunggu dicatat"');
   await page.click('#hBanner [data-wa]');
   await page.waitForSelector('#t-bon.on'); await tungguTeks(page, '#waIsi', 'N-77');
-  ok(await page.locator('#waIsi [data-wa]').count() === 5, 'tab Bon → Hutang: 5 nota (tempo, lunas, bayar) dari WA');
-  ok(/Belanja lunas/.test(await page.innerText('#waIsi')) && /Bayar ke supplier/.test(await page.innerText('#waIsi')) && /mungkin dobel/i.test(await page.innerText('#waIsi')), 'jenis & tanda "mungkin dobel" kelihatan di daftar');
+  ok(await page.locator('#waIsi [data-wa]').count() === 6, 'tab Bon → Hutang: 6 nota (tempo, lunas, bayar) dari WA');
+  ok(/Belanja lunas/.test(await page.innerText('#waIsi')) && /Bayar ke supplier/.test(await page.innerText('#waIsi')) && /kemungkinan dobel/i.test(await page.innerText('#waIsi')), 'jenis & tanda "kemungkinan dobel" kelihatan di daftar');
 
   // 2) Nota pertama: foto + rincian → catat
   await page.click('#waIsi [data-wa="wa-101-0"]'); await page.waitForSelector('#ovWa.on');
@@ -127,8 +128,9 @@ const tungguTeks = (page, sel, t, ms = 10000) => page.waitForFunction(([s, t]) =
   await page.selectOption('#waJenis', 'piutang');
   ok(/Jual tempo dari WA/.test(await page.innerText('#waJudul')) && /Pelanggan/.test(await page.innerText('#waDet')), 'jenis bisa diganti (hutang → jual tempo)');
   await page.selectOption('#waJenis', 'hutang');
+  ok(await page.innerText('#waCatat') === 'Tolak (dobel)' && await page.innerText('#waTolak') === 'Tetap catat', 'kemungkinan dobel → tombol utama "Tolak (dobel)", "Tetap catat" jadi tombol kedua');
   page.once('dialog', d => d.accept('dobel, bukan nota toko'));
-  await page.click('#waTolak'); await tungguTeks(page, '#toast', 'ditolak');
+  await page.click('#waCatat'); await tungguTeks(page, '#toast', 'ditolak');
   ok(status['wa-104-0'] && status['wa-104-0'].tolak === 'dobel, bukan nota toko', 'tolak terkirim ke KO AI dengan alasan');
 
   // 4b) Belanja lunas: peringatan, baca ulang AI, catat lewat form pengeluaran
@@ -156,6 +158,16 @@ const tungguTeks = (page, sel, t, ms = 10000) => page.waitForFunction(([s, t]) =
   for (let i = 0; i < 50 && !status['wa-106-0']; i++) await page.waitForTimeout(200);
   const byr = await page.evaluate(() => muatSaldo().then(() => (C().nota || []).filter(n => /^N-7/.test(n.no_nota)).reduce((a, n) => a + Number(n.terbayar), 0)));
   ok(status['wa-106-0'] && status['wa-106-0'].terima && byr === 80000, 'pembayaran Rp80.000 tercatat ke nota Parfex & dilapor');
+  // 4d) Nota WA yang ternyata SUDAH ada di Buku Kas (N-77 Parfex Rp250.000): dicek ke buku, bukan cuma ke KO AI
+  await page.click('#waIsi [data-wa="wa-108-0"]'); await page.waitForSelector('#ovWa.on');
+  ok(/DOBEL dengan nota di Buku Kas: N-77/.test(await page.innerText('#waDet')) && await page.innerText('#waCatat') === 'Tolak (dobel)', 'nota "PT Parfex n-77" dicocokkan ke N-77 Parfex di buku → kemungkinan dobel');
+  let tanya = '';
+  page.once('dialog', d => { tanya = d.message(); d.dismiss(); });
+  await page.click('#waTolak'); await page.waitForTimeout(300);
+  ok(/KEMUNGKINAN DOBEL/.test(tanya) && await page.isVisible('#ovWa.on') && !(await page.isVisible('#ovNota.on')), '"Tetap catat" minta konfirmasi; dibatalkan → tidak dicatat');
+  page.once('dialog', d => d.accept(d.defaultValue()));
+  await page.click('#waCatat'); await tungguTeks(page, '#toast', 'ditolak');
+  ok(status['wa-108-0'] && status['wa-108-0'].tolak === 'Dobel dengan nota di Buku Kas', 'ditolak sebagai dobel, alasan otomatis');
   ok(await page.locator('#waIsi [data-wa]').count() === 0, 'antrean hutang dari WA habis');
 
   // 5) Piutang: pelanggan baru
