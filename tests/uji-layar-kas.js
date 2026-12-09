@@ -346,7 +346,7 @@ async function tungguTeks(page, sel, isi) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.click('nav [data-t=hari]'); await page.waitForTimeout(200);
   const nb = await page.locator('nav').boundingBox(), k1 = await page.locator('#t-hari .kol1').boundingBox(), k2 = await page.locator('#t-hari .kol2').boundingBox();
-  ok(nb.x === 0 && nb.height >= 880 && nb.width < 260, 'komputer: menu jadi panel di kiri');
+  ok(nb.x < 30 && nb.height >= 850 && nb.width < 100, 'komputer: menu jadi jalur ikon di kiri');
   ok(k2.x > k1.x + k1.width && Math.abs(k2.y - k1.y) < 5, 'komputer: beranda dua kolom (uang kiri, grafik kanan)');
   await page.click('#bPlus'); await page.waitForSelector('#ovPlus.on');
   const sb = await page.locator('#ovPlus .sheet').boundingBox();
