@@ -736,7 +736,7 @@ nav button.on{color:#fff;background:rgba(56,189,248,.16);box-shadow:0 0 16px rgb
 
 <script>
 'use strict';
-const APP_VER='kas-3.0';
+const APP_VER='kas-3.1';
 const K='abw_kas_v1', TAGIHAN_SYNC='abw_tagihan_v1_sync';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1574,7 +1574,8 @@ $('#tyQ').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.prev
 $('#tyBaru').onclick=()=>{TY.riw=[];$('#tyErr').hidden=true;tyRender();$('#tyQ').focus()};
 // ───── Nota dari WA (A5): foto nota dikirim lewat WA ke KO AI, dicek & dicatat di sini ─────
 // KO AI tetap menyimpan data & fotonya. Di sini cuma: lihat, catat (jadi nota hutang/piutang), atau tolak.
-function waBoleh(){try{return !!KO.tok&&bisaCatat()}catch(e){return false}}
+// 12 Des 2026 (permintaan Agil): nota WA TIDAK lagi ke Buku Kas, semua masuk app Tagihan. KO AI menjawab 410 di /api/kas/nota-masuk.
+function waBoleh(){return false}
 const waUrl=p=>(KO.url||KO_URL)+'/api/kas/nota-masuk'+p;
 const tglSah=t=>/^\d{4}-\d\d-\d\d$/.test(t||'');
 async function waFetch(p,body){

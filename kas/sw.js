@@ -1,4 +1,4 @@
-const CACHE = 'abw-kas-v22';
+const CACHE = 'abw-kas-v23';
 const FILES = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

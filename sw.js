@@ -1,4 +1,4 @@
-const CACHE = 'abw-tagihan-v49';
+const CACHE = 'abw-tagihan-v50';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
