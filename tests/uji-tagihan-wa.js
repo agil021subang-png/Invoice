@@ -54,7 +54,7 @@ for(const n of ['total','sisa','today','normItem','trfSaran','trfBayar','waKeIte
  ok(toasts.some(t=>/2 bukti transfer/.test(t)&&/6 nota/.test(t)&&/perlu dicek/.test(t)),'pemberitahuan: '+toasts[toasts.length-1]);
  const a=it('wa-101-0');ok(a&&a.mode==='rinci'&&a.baris[0].nama==='Botol 30ml'&&a.baris[0].qty===100&&a.total===200000,'hutang + rincian barang jadi baris nota (200rb)');
  ok(a.noInv==='B-7'&&a.waFoto==='wa-101-0'&&/dari WhatsApp/.test(a.catatan)&&a.jt>a.tgl&&!a.waCek,'no. nota, foto, catatan, jatuh tempo otomatis, tanpa tanda cek');
- const b=it('wa-102-0');ok(b&&b.total===150000&&b.sisa===0&&b.jt===b.tgl,'nota lunas langsung lunas penuh (masuk tab Lunas)');
+ const b=it('wa-102-0');ok(b&&b.total===150000&&b.sisa===150000&&!b.bayar.length&&/SUDAH DIBAYAR/.test(b.waCek),'nota "lunas" dari scan TIDAK otomatis lunas, cuma ditandai (aturan 5.7)');
  const cc=it('wa-103-0');ok(cc&&cc.tipe==='piutang'&&/kiriman teman/.test(cc.catatan)&&cc.noInv,'piutang kiriman teman tercatat + no. invoice');
  const d=it('wa-104-0');ok(d&&/DOBEL/.test(d.waCek)&&/A-100/.test(d.waCek),'nota sama dengan A-100 ditandai mungkin dobel');
  const e=it('wa-106-0');ok(e&&e.mode==='nominal'&&e.total===100000&&/Bibit A/.test(e.rincianTxt)&&/beda dengan total/.test(e.waCek)&&/kurang jelas/.test(e.waCek),'rincian beda: total nota dipakai, barang di catatan, tanda cek + peringatan AI');

@@ -616,7 +616,7 @@ nav .navplus svg{width:26px;height:26px}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VER='6.1 (nota WA balik ke Tagihan + AI lebih pintar)';
+const APP_VER='6.2 (nota WA balik ke Tagihan; lunas dari scan tetap wajib dicek)';
 /* ===== Storage ===== */
 const KEY='abw_tagihan_v1';
 const DEF={items:[],drafts:[],seq:{},dismiss:{},cfg:{nama:'Albarokah Wangi',alamat:'',wa:'',bayar:'',hari:3,jtDef:'1m',logo:'',ttd:'',syarat:''}};
@@ -1851,12 +1851,12 @@ function waKeItem(x,k){
   const tgl=isD(x.tanggal)?x.tanggal:today(),tipe=x.jenis==='piutang'?'piutang':'hutang',lunas=x.jenis==='lunas',jml=r2(+x.jumlah||0);
   const rc=(Array.isArray(x.rincian)?x.rincian:[]).filter(b=>b&&b.nama).slice(0,100).map(b=>({nama:String(b.nama).slice(0,80),qty:+b.qty||1,harga:r2(+b.harga||0)}));
   const sr=r2(rc.reduce((a,b)=>a+b.qty*b.harga,0)),rinci=rc.length>0&&sr>0&&(Math.abs(sr-jml)<1||!jml);
-  const it=normItem({id:x.id,dibuat:Date.now()+k,tipe,kat:'bisnis',pihak:canonName(x.pihak||'?'),wa:'',tgl,jt:lunas?tgl:(isD(x.jatuh_tempo)&&x.jatuh_tempo>=tgl?x.jatuh_tempo:defJt(tgl)),
+  const it=normItem({id:x.id,dibuat:Date.now()+k,tipe,kat:'bisnis',pihak:canonName(x.pihak||'?'),wa:'',tgl,jt:(isD(x.jatuh_tempo)&&x.jatuh_tempo>=tgl?x.jatuh_tempo:defJt(tgl)),
     mode:rinci?'rinci':'nominal',baris:rinci?rc:[{nama:'',qty:1,harga:0}],nominal:rinci?sr:jml,noInv:x.no_nota||(tipe==='piutang'?nextInv():''),
     catatan:((x.keterangan?x.keterangan+' ':'')+'(dari WhatsApp'+(x.dari==='teman'?', kiriman teman':'')+')'),kategori:'',
     rincianTxt:!rinci&&rc.length?rc.map(b=>b.nama+(b.qty!==1?' ×'+fmt(b.qty):'')).join(', ').slice(0,300):'',bayar:[],waFoto:x.foto?x.id:''});
-  if(lunas&&total(it)>0)it.bayar=[{tgl,jumlah:total(it),ket:'lunas di nota (WA)'}];
-  const w=[],d=dobelLokal(it);if(d)w.push(d);
+  // 6.2 (15 Des): aturan 5.7 — lunas dari scan TIDAK otomatis. Masuk belum lunas + tanda; Agil sendiri yang catat bayarnya.
+  const w=[],d=dobelLokal(it);if(lunas)w.push('Kata AI nota ini SUDAH DIBAYAR — cek kertasnya, kalau bener catat bayarnya sendiri');if(d)w.push(d);
   (Array.isArray(x.peringatan)?x.peringatan:[]).forEach(s=>{s=String(s||'').slice(0,200);if(s&&!(d&&/dobel/i.test(s)))w.push(s)});
   if(x.terbaca===false)w.push('AI belum bisa baca fotonya, cek angkanya');else if(!total(it))w.push('Total belum terbaca, isi manual');
   if(rc.length&&!rinci)w.push('Jumlah rincian ('+rp(sr)+') beda dengan total nota');
