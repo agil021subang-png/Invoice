@@ -616,7 +616,7 @@ nav .navplus svg{width:26px;height:26px}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VER='6.3 (Parfex & Adhitama jadi satu)';
+const APP_VER='6.4 (penjaga bar menu nyangkut di tengah layar)';
 /* ===== Storage ===== */
 const KEY='abw_tagihan_v1';
 const DEF={items:[],drafts:[],seq:{},dismiss:{},cfg:{nama:'Albarokah Wangi',alamat:'',wa:'',bayar:'',hari:3,jtDef:'1m',logo:'',ttd:'',syarat:''}};
@@ -2015,7 +2015,17 @@ try{const v=sessionStorage.getItem('abw_upd');if(v){sessionStorage.removeItem('a
 /* iOS PWA: navbar bawah kadang nyangkut di tengah layar (setelah keyboard/scroll) -> paksa posisi ulang */
 (function(){const fix=()=>requestAnimationFrame(()=>{const n=document.querySelector('nav');if(!n)return;n.style.bottom='1px';void n.offsetHeight;n.style.bottom='';window.scrollTo(window.scrollX,window.scrollY)});
 document.addEventListener('focusout',()=>setTimeout(fix,60));if(window.visualViewport)visualViewport.addEventListener('resize',fix);window.addEventListener('orientationchange',()=>setTimeout(fix,300));document.addEventListener('visibilitychange',fix);
-document.addEventListener('click',e=>{if(e.target.closest('nav button'))setTimeout(fix,30)})})();
+document.addEventListener('click',e=>{if(e.target.closest('nav button'))setTimeout(fix,30)});
+/* 6.4 (19 Des): penjaga v4.2 cuma jalan di event tertentu & masih lolos (nav nyangkut ±280px di atas dasar layar, screenshot Agil).
+   Sekarang dicek sendiri tiap 0,8 dtk + setelah sentuh/scroll berhenti: kalau dasar nav nggak sama dgn dasar layar, posisikan ulang.
+   Nggak jalan saat keyboard kebuka (nav memang naik) atau lagi scroll; kalau salah deteksi, fix() cuma no-op. */
+let lastScr=0;window.addEventListener('scroll',()=>{lastScr=Date.now()},{passive:true});
+const nyangkut=()=>{const n=document.querySelector('nav');if(!n||document.hidden||Date.now()-lastScr<400)return false;
+  const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return false;
+  const b=n.getBoundingClientRect().bottom,vv=window.visualViewport,h=vv?vv.height+vv.offsetTop:innerHeight;
+  return Math.abs(b-h)>3&&Math.abs(b-innerHeight)>3};
+const cek=()=>{if(nyangkut())fix()};
+setInterval(cek,800);['touchend','pageshow','resize'].forEach(ev=>window.addEventListener(ev,()=>setTimeout(cek,350)))})();
 </script>
 </body>
 </html>
