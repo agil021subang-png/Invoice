@@ -2,6 +2,12 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' https://*.supabase.co https://*.workers.dev https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'">
+<style id="antiBingkai">html{display:none!important}</style>
+<script>/* anti-bingkai: kalau halaman ini dibuka di dalam iframe situs lain, jangan tampil & lompat keluar */
+(function(){var ok=false;try{ok=window.top===window.self}catch(e){}
+if(ok){var s=document.getElementById("antiBingkai");if(s)s.remove()}
+else{try{window.top.location.replace(window.self.location.href)}catch(e){}}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0F3D3E">
 <title>AB Wangi Tagihan</title>
@@ -616,7 +622,7 @@ nav .navplus svg{width:26px;height:26px}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VER='6.4 (penjaga bar menu nyangkut di tengah layar)';
+const APP_VER='6.5 (pengetatan keamanan: CSP + anti-bingkai)';
 /* ===== Storage ===== */
 const KEY='abw_tagihan_v1';
 const DEF={items:[],drafts:[],seq:{},dismiss:{},cfg:{nama:'Albarokah Wangi',alamat:'',wa:'',bayar:'',hari:3,jtDef:'1m',logo:'',ttd:'',syarat:''}};
